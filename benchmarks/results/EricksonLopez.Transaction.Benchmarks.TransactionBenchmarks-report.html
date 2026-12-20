@@ -2,7 +2,7 @@
 <html lang='en'>
 <head>
 <meta charset='utf-8' />
-<title>EricksonLopez.Transaction.Benchmarks.TransactionBenchmarks-20261213-153943</title>
+<title>EricksonLopez.Transaction.Benchmarks.TransactionBenchmarks-20261220-074145</title>
 
 <style type="text/css">
 	table { border-collapse: collapse; display: block; width: 100%; overflow: auto; }
@@ -14,8 +14,8 @@
 <body>
 <pre><code>
 BenchmarkDotNet v0.15.8, Linux Ubuntu 26.04.1 LTS (Resolute Raccoon)
-INTEL XEON PLATINUM 8573C 3.10GHz, 1 CPU, 4 logical and 2 physical cores
-.NET SDK 11.0.100
+AMD EPYC 9V45 4.43GHz, 1 CPU, 4 logical and 2 physical cores
+.NET SDK 11.0.101
   [Host]   : .NET 10.0.16 (10.0.16, 10.0.1626.57010), X64 RyuJIT x86-64-v4
   ShortRun : .NET 10.0.16 (10.0.16, 10.0.1626.57010), X64 RyuJIT x86-64-v4
 </code></pre>
@@ -26,7 +26,7 @@ WarmupCount=3
 <table>
 <thead><tr><th>Method                     </th><th>Mean</th><th>Error</th><th>StdDev</th><th>Ratio</th><th>RatioSD</th><th>Gen0</th><th>Gen1</th><th>Allocated</th><th>Alloc Ratio</th>
 </tr>
-</thead><tbody><tr><td>DirectDbTransactionBenchmark</td><td>6.378 &mu;s</td><td>0.8933 &mu;s</td><td>0.0490 &mu;s</td><td>1.00</td><td>0.01</td><td>0.0153</td><td>0.0076</td><td>1.65 KB</td><td>1.00</td>
+</thead><tbody><tr><td>DirectDbTransactionBenchmark</td><td>3.896 &mu;s</td><td>0.1366 &mu;s</td><td>0.0075 &mu;s</td><td>1.00</td><td>0.00</td><td>0.0992</td><td>0.0916</td><td>1.65 KB</td><td>1.00</td>
 </tr><tr><td>FrameworkTransactionBenchmark</td><td>NA</td><td>NA</td><td>NA</td><td>?</td><td>?</td><td>NA</td><td>NA</td><td>NA</td><td>?</td>
 </tr><tr><td>FrameworkNestedSavepointBenchmark</td><td>NA</td><td>NA</td><td>NA</td><td>?</td><td>?</td><td>NA</td><td>NA</td><td>NA</td><td>?</td>
 </tr></tbody></table>
