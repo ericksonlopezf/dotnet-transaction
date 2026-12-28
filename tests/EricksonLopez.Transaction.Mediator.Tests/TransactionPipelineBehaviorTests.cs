@@ -213,4 +213,13 @@ public sealed class TransactionPipelineBehaviorTests
         descriptor!.ImplementationType.Should().Be(typeof(TransactionPipelineBehavior<,>));
         descriptor.Lifetime.Should().Be(ServiceLifetime.Transient);
     }
+
+    [Fact]
+    public void IsTransactionalRequest_EvaluatesCommandAndQueryConventionsCorrectly()
+    {
+        TransactionPipelineBehavior<TestTransactionalCommand, ResultInstance>
+            .IsTransactionalRequest(new TestTransactionalCommand("CreateInvoice")).Should().BeTrue();
+        TransactionPipelineBehavior<TestNonTransactionalRequest, ResultInstance>
+            .IsTransactionalRequest(new TestNonTransactionalRequest("GetInvoice")).Should().BeFalse();
+    }
 }

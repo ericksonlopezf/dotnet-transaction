@@ -700,4 +700,21 @@ public sealed class PhysicalTransactionTests : IDisposable
         await tx.RollbackAsync(CancellationToken.None);
         tx.GateCurrentCount.Should().Be(1);
     }
+
+    [Fact]
+    public async Task RollbackAsync_WhenAlreadyCommitted_ShouldThrowTransactionStateExceptionWithoutCallingDbRollback()
+    {
+        var tx = new PhysicalTransaction(_context, _stateMachine, _connection, _transaction, ownsConnection: true);
+
+        await tx.CommitAsync(CancellationToken.None);
+        tx.State.Should().Be(TransactionState.Committed);
+
+        Func<Task> act = () => tx.RollbackAsync(CancellationToken.None);
+
+        var ex = await act.Should().ThrowAsync<TransactionStateException>();
+        ex.Which.ActualState.Should().Be(TransactionState.Committed);
+        ex.Which.AttemptedOperation.Should().Be("Rollback");
+        tx.State.Should().Be(TransactionState.Committed);
+        await _transaction.DidNotReceive().RollbackAsync(Arg.Any<CancellationToken>());
+    }
 }

@@ -15,10 +15,13 @@ internal sealed class PostgreSqlDialect : IDatabaseDialect
 
     public async Task ApplyReadOnlyModeAsync(DbConnection connection, DbTransaction transaction, CancellationToken cancellationToken = default)
     {
-        await using DbCommand cmd = connection.CreateCommand();
-        cmd.Transaction = transaction;
-        cmd.CommandText = "SET TRANSACTION READ ONLY;";
-        await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        DbCommand cmd = connection.CreateCommand();
+        await using (cmd.ConfigureAwait(false))
+        {
+            cmd.Transaction = transaction;
+            cmd.CommandText = "SET TRANSACTION READ ONLY;";
+            await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
     }
 
     public string GetSavepointCreationSql(string savepointName) => $"SAVEPOINT {savepointName};";

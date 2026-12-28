@@ -11,19 +11,19 @@ namespace EricksonLopez.Transaction.Diagnostics;
 /// </summary>
 public static class TransactionDiagnostics
 {
-    /// <summary>Specifies the activity source and meter name used for OpenTelemetry instrumentation.</summary>
+    /// <summary>Specifies the activity source and meter name for OpenTelemetry instrumentation.</summary>
     public const string SourceName = "EricksonLopez.Transaction";
 
     /// <summary>Specifies the semantic version of the instrumentation schema emitted by this source.</summary>
     public const string Version = "2.0.0";
 
     /// <summary>
-    /// Gets the <see cref="ActivitySource"/> used for distributed transaction tracing.
+    /// Gets the <see cref="ActivitySource"/> for distributed transaction tracing.
     /// </summary>
     public static readonly ActivitySource ActivitySource = new(SourceName, Version);
 
     /// <summary>
-    /// Gets the <see cref="Meter"/> used for transaction rate, duration, and outcome metrics.
+    /// Gets the <see cref="Meter"/> for transaction rate, duration, and outcome metrics.
     /// </summary>
     public static readonly Meter Meter = new(SourceName, Version);
 

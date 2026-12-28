@@ -8,7 +8,10 @@
 
 ## 1. Native AOT & Trimming Mandate
 
-`EricksonLopez.Transaction` is engineered from first principles to be **100% Native AOT Compatible** across modern .NET runtimes (.NET 8, .NET 9, and .NET 10).
+`EricksonLopez.Transaction` is designed with **Native AOT-ready** core contracts and runtime components on **.NET 10 LTS (`net10.0`)** (aggregate family classification: **`Partial` AOT**):
+- **Full Native AOT (10 packages)**: `Abstractions`, `Transaction`, `PostgreSql`, `MySql`, `MariaDb`, `Sqlite`, `Result`, `Testing`, `Mediator`, and `Resilience` run without unconstrained reflection and pass `AotSmokeTest` under `/p:PublishAot=true`.
+- **Partial Native AOT (`EX-AOT-PARTIAL`, 4 packages)**: `Dapper`, `SqlServer` (`Microsoft.Data.SqlClient`), `Oracle` (`Oracle.ManagedDataAccess.Core`), and `EntityFrameworkCore` (`Microsoft.EntityFrameworkCore.Relational`) set `<IsAotCompatible>true</IsAotCompatible>` and `<EnableTrimAnalyzer>true</EnableTrimAnalyzer>` in MSBuild while wrapping upstream drivers/ORMs that retain dynamic/reflection code paths depending on consumer usage (`Dapper` dynamic mapping, `SqlClient` auth/type codecs, `ODP.NET`, or `EF Core` non-compiled queries).
+- **Not Applicable (`netstandard2.0`)**: `EricksonLopez.Transaction.Analyzers` is a compile-time Roslyn analyzer (`IsAotCompatible=false`, `EnableTrimAnalyzer=false`).
 
 In `Directory.Build.props`:
 
@@ -46,4 +49,4 @@ To rigorously validate Native AOT compilation and trimming safety in a closed-wo
 dotnet run --project tests/EricksonLopez.Transaction.AotSmokeTest/EricksonLopez.Transaction.AotSmokeTest.csproj --framework net10.0 -c Release
 ```
 
-Expected output: **0 Trimming Warnings, ALL 36 Native AOT Suite Tests Passed.**
+Expected output: **0 Trimming Warnings, ALL 49 Native AOT Suite Tests Passed.**

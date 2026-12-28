@@ -15,6 +15,7 @@ namespace EricksonLopez.Transaction.Benchmarks;
 [ShortRunJob]
 public class TransactionBenchmarks : IDisposable
 {
+    private static readonly TransactionOptions SharedConnectionOptions = new() { OwnsConnection = false };
     private SqliteConnection _connection = null!;
     private ITransactionManager _manager = null!;
 
@@ -67,7 +68,7 @@ public class TransactionBenchmarks : IDisposable
             cmd.Transaction = context.Transaction;
             cmd.CommandText = "INSERT INTO benchmark_items VALUES (2, 'Framework');";
             await cmd.ExecuteNonQueryAsync();
-        });
+        }, SharedConnectionOptions);
     }
 
     [Benchmark]
@@ -82,6 +83,6 @@ public class TransactionBenchmarks : IDisposable
                 cmd.CommandText = "INSERT INTO benchmark_items VALUES (3, 'Savepoint');";
                 await cmd.ExecuteNonQueryAsync();
             });
-        });
+        }, SharedConnectionOptions);
     }
 }

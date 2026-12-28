@@ -14,6 +14,7 @@ namespace EricksonLopez.Transaction.Benchmarks;
 [Orderer(SummaryOrderPolicy.FastestToSlowest)]
 public class DapperExecutionBenchmarks : IDisposable
 {
+    private static readonly TransactionOptions SharedConnectionOptions = new() { OwnsConnection = false };
     private SqliteConnection _connection = null!;
     private ITransactionManager _manager = null!;
 
@@ -51,6 +52,6 @@ public class DapperExecutionBenchmarks : IDisposable
         await _manager.ExecuteAsync(async ctx =>
         {
             await ctx.ExecuteAsync("INSERT INTO dapper_benchmarks VALUES (@Id, @Value);", new { Id = 2, Value = "Context" });
-        });
+        }, SharedConnectionOptions);
     }
 }

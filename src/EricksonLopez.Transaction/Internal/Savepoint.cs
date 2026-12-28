@@ -66,10 +66,9 @@ internal sealed class Savepoint : ISavepoint
 
     /// <inheritdoc/>
     [SuppressMessage("csharpsquid", "S2077:Use a parameterized query instead of string formatting", Justification = "Savepoint identifiers cannot be parameterized in SQL syntax and the identifier is validated to contain only alphanumeric characters and underscores.")]
-    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "Savepoint name is validated as a strict alphanumeric identifier.")]
     public async Task RollbackAsync(CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed == 1, this);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) == 1, this);
 
         try
         {
@@ -84,10 +83,14 @@ internal sealed class Savepoint : ISavepoint
             {
                 string rollbackSql = _dialect.GetSavepointRollbackSql(Name);
 
-                await using DbCommand cmd = _transaction.Connection.CreateCommand();
-                cmd.Transaction = _transaction;
-                cmd.CommandText = rollbackSql;
-                await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                DbCommand cmd = _transaction.Connection.CreateCommand();
+                await using (cmd.ConfigureAwait(false))
+                {
+                    cmd.Transaction = _transaction;
+                    cmd.CommandText = rollbackSql;
+                    await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                }
+
                 IsRolledBack = true;
                 TransactionDiagnostics.RecordSavepointRolledBack();
             }
@@ -96,10 +99,9 @@ internal sealed class Savepoint : ISavepoint
 
     /// <inheritdoc/>
     [SuppressMessage("csharpsquid", "S2077:Use a parameterized query instead of string formatting", Justification = "Savepoint identifiers cannot be parameterized in SQL syntax and the identifier is validated to contain only alphanumeric characters and underscores.")]
-    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "Savepoint name is validated as a strict alphanumeric identifier.")]
     public async Task ReleaseAsync(CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed == 1, this);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) == 1, this);
 
         try
         {
@@ -109,24 +111,33 @@ internal sealed class Savepoint : ISavepoint
         }
         catch (NotSupportedException)
         {
-            // Fallback for providers that support RELEASE SAVEPOINT via SQL
+            // Fallback for providers that support RELEASE SAVEPOINT via SQL or treat savepoint release as a semantic no-op
             if (_transaction.Connection is not null)
             {
                 string? releaseSql = _dialect.GetSavepointReleaseSql(Name);
-                if (releaseSql != null)
+                if (releaseSql is null)
+                {
+                    IsReleased = true;
+                    TransactionDiagnostics.RecordSavepointReleased();
+                }
+                else
                 {
                     try
                     {
-                        await using DbCommand cmd = _transaction.Connection.CreateCommand();
-                        cmd.Transaction = _transaction;
-                        cmd.CommandText = releaseSql;
-                        await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                        DbCommand cmd = _transaction.Connection.CreateCommand();
+                        await using (cmd.ConfigureAwait(false))
+                        {
+                            cmd.Transaction = _transaction;
+                            cmd.CommandText = releaseSql;
+                            await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                        }
+
                         IsReleased = true;
                         TransactionDiagnostics.RecordSavepointReleased();
                     }
-                    catch
+                    catch (Exception ex) when (ex is not OperationCanceledException)
                     {
-                        // If release savepoint fails on fallback, ignore silently
+                        // If release savepoint fails on fallback (e.g. unrecognized proxy over SQL Server / Oracle), ignore non-cancellation fallback error
                     }
                 }
             }

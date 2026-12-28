@@ -1,12 +1,12 @@
 # Level 06: Error Handling, Commit Ambiguity & Error Classifiers
 
-> **Level:** 06 | **Category:** Resilience | **Executable Reference:** [`Level6_ErrorHandling.cs`](file:///d:/DevData/ericksonlopez.dev/dotnet-transaction/samples/Showcase/Levels/Level6_ErrorHandling.cs)
+> **Level:** 06 | **Category:** Resilience | **Executable Reference:** [`Level6_ErrorHandling.cs`](../../samples/Showcase/Levels/Level6_ErrorHandling.cs)
 
 ---
 
 ## 1. Exception Hierarchy
 
-`EricksonLopez.Transaction` defines a specialized, strongly typed exception hierarchy under [`EricksonLopez.Transaction.Exceptions`](file:///d:/DevData/ericksonlopez.dev/dotnet-transaction/src/EricksonLopez.Transaction.Abstractions/Exceptions/):
+`EricksonLopez.Transaction` defines a specialized, strongly typed exception hierarchy under [`EricksonLopez.Transaction.Exceptions`](../../src/EricksonLopez.Transaction.Abstractions/Exceptions/):
 
 ```text
 Exception
@@ -51,11 +51,11 @@ catch (TransactionCommitException ex) when (ex.IsAmbiguous)
 
 Outer resilience policies (e.g. Polly) use the 6 dialect error classifiers to identify transient deadlock and serialization failures:
 
-| Engine | Error Classifier | Deadlock Detection | Serialization Conflict |
-|---|---|---|---|
-| **PostgreSQL** | `PostgreSqlErrorClassifier` | SQLSTATE `40P01` | SQLSTATE `40001` |
-| **SQL Server** | `SqlServerErrorClassifier` | Error Number `1205` | Error Numbers `3960`, `3961` |
-| **MySQL** | `MySqlErrorClassifier` | Error Number `1213` | Error Number `1205` (Lock Timeout) |
-| **MariaDB** | `MariaDbErrorClassifier` | Error Number `1213` | Error Number `1205` (Lock Timeout) |
-| **Oracle** | `OracleErrorClassifier` | `ORA-00060` | `ORA-08177` |
-| **SQLite** | `SqliteErrorClassifier` | `SQLITE_BUSY` (5) | `SQLITE_LOCKED` (6) |
+| Engine | Error Classifier | Deadlock Detection | Serialization Conflict | Additional Predicates |
+|---|---|---|---|---|
+| **PostgreSQL** | `PostgreSqlErrorClassifier` | `IsDeadlock` (`40P01`) | `IsSerializationFailure` (`40001`) | `IsInFailedTransaction` (`25P02`), `IsTransient` |
+| **SQL Server** | `SqlServerErrorClassifier` | `IsDeadlock` (`1205`) | `IsSerializationFailure` (`3960`, `3961`) | `IsTransient` (incl. `1222` lock timeout) |
+| **MySQL** | `MySqlErrorClassifier` | `IsDeadlock` (`1213`) | *(None; `IsLockWaitTimeout` `1205`)* | `IsTransient` |
+| **MariaDB** | `MariaDbErrorClassifier` | `IsDeadlock` (`1213`) | *(None; `IsLockWaitTimeout` `1205`)* | `IsTransient` |
+| **Oracle** | `OracleErrorClassifier` | `IsDeadlock` (`ORA-00060`) | `IsSerializationFailure` (`ORA-08177`) | `IsTransient` (incl. `ORA-30006`) |
+| **SQLite** | `SqliteErrorClassifier` | *(None; `IsBusyOrLocked` `5`/`6`)* | *(None)* | `IsTransient` |

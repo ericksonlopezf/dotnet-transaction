@@ -3,7 +3,7 @@
 > **Copyright © Erickson Lopez. MIT License.**  
 > **Author:** Erickson Lopez ([ericksonlopezf@gmail.com](mailto:ericksonlopezf@gmail.com))  
 > **Repository:** [github.com/ericksonlopezf/dotnet-transaction](https://github.com/ericksonlopezf/dotnet-transaction)  
-> **Target Framework:** .NET 8.0 | .NET 9.0 | .NET 10.0 | C# 14 | Native AOT Ready  
+> **Target Framework:** .NET 10.0 LTS (`net10.0`) | C# 14 | Native AOT Ready  
 
 ---
 
@@ -13,7 +13,7 @@
 2. [Phase 0: Repository Discovery & Project Classification](#2-phase-0-repository-discovery--project-classification)
 3. [Phase 1: Public API Inventory](#3-phase-1-public-api-inventory)
 4. [Phase 2: Functional System Architecture Map](#4-phase-2-functional-system-architecture-map)
-5. [Phase 3: Progressive Learning Showcase (Levels 00–10)](#5-phase-3-progressive-learning-showcase-levels-0010)
+5. [Phase 3: Progressive Learning Showcase (Levels 00–11)](#5-phase-3-progressive-learning-showcase-levels-0011)
 6. [Phase 4: Enterprise Integration Cookbook](#6-phase-4-enterprise-integration-cookbook)
 7. [Phase 5: Public API Reference (Microsoft Learn Standard)](#7-phase-5-public-api-reference-microsoft-learn-standard)
 8. [Phase 7: Architectural & Flow Diagrams (Mermaid)](#8-phase-7-architectural--flow-diagrams-mermaid)
@@ -26,7 +26,7 @@
 
 This document establishes the official **Public API Inventory, Architecture Map, Integration Cookbook, and Technical Specification** for `EricksonLopez.Transaction` (`dotnet-transaction`).
 
-The companion interactive project [`samples/Showcase/EricksonLopez.Transaction.Showcase.csproj`](file:///d:/DevData/ericksonlopez.dev/dotnet-transaction/samples/Showcase/EricksonLopez.Transaction.Showcase.csproj) serves as the executable reference implementation of the library. It guarantees **100% public API fidelity**, zero simulated or fictional APIs, zero compilation warnings under `<TreatWarningsAsErrors>true`, and full Native AOT compliance.
+The companion interactive project [`samples/Showcase/EricksonLopez.Transaction.Showcase.csproj`](../samples/Showcase/EricksonLopez.Transaction.Showcase.csproj) serves as the executable reference implementation of the library. It guarantees **100% public API fidelity**, zero simulated or fictional APIs, zero compilation warnings under `<TreatWarningsAsErrors>true`, and full Native AOT compliance (`IsAotCompatible=false` on interactive `Showcase.csproj` due to Dapper/EF demo helpers; Native AOT verified by `tests/EricksonLopez.Transaction.AotSmokeTest` with 49 assertions).
 
 ---
 
@@ -56,7 +56,7 @@ Platform: .NET 10.0 | C# 14 | Native AOT First | Multi-Engine Relational Persist
 | `EricksonLopez.Transaction.MariaDb` | `src/EricksonLopez.Transaction.MariaDb/` | **Infrastructure** | MariaDB (MySqlConnector) factory and error classifier. |
 | `EricksonLopez.Transaction.Oracle` | `src/EricksonLopez.Transaction.Oracle/` | **Infrastructure** | Oracle (ODP.NET Core) factory and error classifier. |
 | `EricksonLopez.Transaction.Sqlite` | `src/EricksonLopez.Transaction.Sqlite/` | **Infrastructure** | SQLite (Microsoft.Data.Sqlite) factory and error classifier. |
-| `EricksonLopez.Transaction.Showcase` | `samples/Showcase/` | **Samples / Showcase** | Executable reference implementation across Levels 00–10. |
+| `EricksonLopez.Transaction.Showcase` | `samples/Showcase/` | **Samples / Showcase** | Executable reference implementation across Levels 00–11. |
 | `EricksonLopez.Transaction.*.Tests` (18 projects) | `tests/` | **Tests** | Unit, integration, architecture, analyzers, and Native AOT test suites. |
 | `EricksonLopez.Transaction.Benchmarks` | `benchmarks/` | **Benchmarks** | BenchmarkDotNet micro-benchmarks against raw ADO.NET. |
 
@@ -64,7 +64,7 @@ Platform: .NET 10.0 | C# 14 | Native AOT First | Multi-Engine Relational Persist
 
 ## 3. Phase 1: Public API Inventory
 
-The following table represents the **sole authoritative source of truth** for all 52 public symbols in `EricksonLopez.Transaction`.
+The following table summarizes core public symbols in `EricksonLopez.Transaction` (see [`docs/showcase/api-inventory.md`](showcase/api-inventory.md) for the exhaustive 67-type, member-level AST inventory across all 15 packages).
 
 | Symbol Name | Namespace | Responsibility | Dependencies | Use Cases | Complexity | Showcase Coverage |
 |---|---|---|---|---|---|---|
@@ -95,7 +95,7 @@ The following table represents the **sole authoritative source of truth** for al
 | `ITransactionalCommandOptions` | `EricksonLopez.Transaction.Mediator` | Interface allowing commands to supply custom `TransactionOptions` in Native AOT without reflection. | `TransactionOptions` | Customizing isolation level and timeout per mediator command. | Intermediate | Level 09 |
 | `TransactionPipelineBehavior<TRequest, TResponse>` | `EricksonLopez.Transaction.Mediator` | Pipeline behavior executing mediator commands within an automatic transaction boundary. | `ITransactionManager`, `IPipelineBehavior` | Automatic atomic commit on success and rollback on exception or `Result.IsFailure`. | Advanced | Level 09 |
 | `TransactionMediatorServiceCollectionExtensions` | `EricksonLopez.Transaction.Mediator` | Extension method `AddTransactionPipelineBehavior` registering the transactional pipeline behavior. | `IServiceCollection` | Registering mediator transactional pipeline in DI container. | Basic | Level 09 |
-| `TransactionalAttribute` | `EricksonLopez.Transaction.Mediator` | Declarative attribute specifying transaction isolation level and timeout on mediator command types. Reflection-based; use `ITransactionalCommandOptions` for Native AOT scenarios. | `TransactionIsolationLevel` | Specifying transaction options declaratively on mediator commands; AOT-safe alternative is `ITransactionalCommandOptions`. | Basic | **Level 09 (NEW)** |
+| `TransactionalAttribute` | `EricksonLopez.Transaction.Mediator` | Passive metadata marker (`ADR-032`) ignored by `TransactionPipelineBehavior` at runtime; use `ITransactionalCommandOptions` to supply `TransactionOptions` without reflection. | `TransactionIsolationLevel` | Documenting or tagging mediator commands for analyzers/source generators; use `ITransactionalCommandOptions` for runtime options. | Basic | **Level 09 (NEW)** |
 | `PollyTransactionExtensions` | `EricksonLopez.Transaction.Resilience` | Polly policy builder extensions (`HandleAmbiguousCommit`) for retrying or handling ambiguous commits. | `Polly.PolicyBuilder`, `TransactionCommitException` | Intercepting `TransactionCommitException` where `IsAmbiguous` is true. | Advanced | Level 09 |
 | `TransactionResultExtensions` | `EricksonLopez.Transaction.Result` | Functional extensions (`ExecuteResultAsync`) auto-rolling back on `Result.Failure`. | `EricksonLopez.Result.Result`, `ITransactionManager` | Executing functional domain use cases without throwing exceptions for rollback. | Intermediate | Level 04 |
 | `FakeTransactionManager` | `EricksonLopez.Transaction.Testing` | In-memory test double of `ITransactionManager` tracking transaction lists and commit exceptions. | `ITransactionManager`, `FakeTransaction` | Unit testing application use cases with zero physical database dependencies. | Intermediate | Level 08 |
@@ -183,9 +183,9 @@ The following table represents the **sole authoritative source of truth** for al
 
 ---
 
-## 5. Phase 3: Progressive Learning Showcase (Levels 00–10)
+## 5. Phase 3: Progressive Learning Showcase (Levels 00–11)
 
-The Showcase in `samples/Showcase/` guides developers through 11 structured, compilable levels:
+The Showcase in `samples/Showcase/` guides developers through 12 structured, compilable levels:
 
 ```text
 Level 00: Conceptual & Architectural Foundations
@@ -241,9 +241,15 @@ Level 09: Multi-DB Dialect Providers & Connection Factories
 
 Level 10: Enterprise Architecture: Dual-Write Outbox & Idempotency
   ├── The Distributed Dual-Write Problem
-  ├── Atomic Transactional Outbox Dual-Write
+  ├── Atomic Transactional Outbox Dual-Write (Native AOT JsonSerializerContext)
   ├── Idempotency Key Guarding
   └── Clean Architecture Ownership Invariants
+
+Level 11: Comprehensive Public API Coverage Gate
+  ├── Deferred Acquisition & Lifecycle Interceptors (IDeferredTransactionContext, IDeferredTransactionUnitOfWork)
+  ├── Autonomous Transactions (AutonomousTransactionRunner, FakeAutonomousTransactionRunner)
+  ├── Mediator Policies, Polly v8 PredicateBuilder & PostgreSqlTransactionManager
+  └── Roslyn Analyzer ELT001 Enforcement & 100.00% AST Coverage Gate
 ```
 
 ---
@@ -384,7 +390,7 @@ await _txManager.ExecuteAsync(async context =>
         {
             id = Guid.NewGuid().ToString("N"),
             type = nameof(CustomerTierChangedEvent),
-            payload = JsonSerializer.Serialize(integrationEvent),
+            payload = JsonSerializer.Serialize(integrationEvent, ShowcaseJsonContext.Default.CustomerTierChangedEvent),
             createdAt = DateTime.UtcNow.ToString("O")
         });
 });
@@ -437,7 +443,7 @@ Task ExecuteAsync(
   - `ArgumentNullException`: When `operation` is `null`.
   - `TransactionTimeoutException`: When execution duration exceeds configured `options.Timeout`.
   - `TransactionCommitException`: When physical commit fails. Inspect `IsAmbiguous`.
-- **Performance:** Allocates zero reflection artifacts. Reuses connection pooling seamlessly.
+- **Performance:** Allocates zero reflection artifacts. Reuses connection pooling directly.
 - **When to Use:** Default choice for any multi-step transactional business use case.
 - **When NOT to Use:** When manual savepoint lifecycle control or explicit commit timing across non-contiguous scopes is required (use `BeginAsync`).
 
@@ -486,27 +492,27 @@ public static CommandDefinition AsCommand(
 ### Component & Package Dependency Architecture
 
 ```mermaid
-graph TD
-    App[Application Layer / Use Cases] --> Abstractions[EricksonLopez.Transaction.Abstractions]
-    App --> Core[EricksonLopez.Transaction]
-    App --> Dapper[EricksonLopez.Transaction.Dapper]
-    App --> Result[EricksonLopez.Transaction.Result]
-    
+flowchart TD
+    App["Application Layer / Use Cases"] --> Abstractions["EricksonLopez.Transaction.Abstractions"]
+    App --> Core["EricksonLopez.Transaction"]
+    App --> Dapper["EricksonLopez.Transaction.Dapper"]
+    App --> Result["EricksonLopez.Transaction.Result"]
+
     Core --> Abstractions
     Dapper --> Abstractions
     Result --> Abstractions
-    
-    subgraph Dialect Providers
-        PG[EricksonLopez.Transaction.PostgreSql] --> Abstractions
-        SQL[EricksonLopez.Transaction.SqlServer] --> Abstractions
-        MY[EricksonLopez.Transaction.MySql] --> Abstractions
-        MAR[EricksonLopez.Transaction.MariaDb] --> Abstractions
-        ORA[EricksonLopez.Transaction.Oracle] --> Abstractions
-        LITE[EricksonLopez.Transaction.Sqlite] --> Abstractions
+
+    subgraph DialectProviders ["Dialect Providers"]
+        PG["EricksonLopez.Transaction.PostgreSql"] --> Abstractions
+        SQL["EricksonLopez.Transaction.SqlServer"] --> Abstractions
+        MY["EricksonLopez.Transaction.MySql"] --> Abstractions
+        MAR["EricksonLopez.Transaction.MariaDb"] --> Abstractions
+        ORA["EricksonLopez.Transaction.Oracle"] --> Abstractions
+        LITE["EricksonLopez.Transaction.Sqlite"] --> Abstractions
     end
-    
-    subgraph Testing Double
-        TEST[EricksonLopez.Transaction.Testing] --> Abstractions
+
+    subgraph TestingDouble ["Testing Double"]
+        TEST["EricksonLopez.Transaction.Testing"] --> Abstractions
     end
 ```
 
@@ -515,29 +521,29 @@ graph TD
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Client as Application Service
-    participant TM as TransactionManager
-    participant CF as IDbConnectionFactory
-    participant DB as Database Engine
-    participant HOOK as ITransactionEnlistment
-    participant DIAG as TransactionDiagnostics
+    actor Client as "Application Service"
+    participant TM as "TransactionManager"
+    participant CF as "IDbConnectionFactory"
+    participant DB as "Database Engine"
+    participant HOOK as "ITransactionEnlistment"
+    participant DIAG as "TransactionDiagnostics"
 
-    Client->>TM: ExecuteAsync(operation, options)
-    TM->>CF: CreateConnectionAsync()
-    CF-->>TM: DbConnection (Open)
-    TM->>DB: BeginTransactionAsync(IsolationLevel)
-    DB-->>TM: DbTransaction
-    TM->>DIAG: RecordStarted(IsolationLevel)
-    TM->>Client: Invoke operation(ITransactionContext)
-    Client->>DB: Execute SQL (Dapper / Queries)
-    DB-->>Client: Data / Rows Affected
-    TM->>HOOK: BeforeCommitAsync(context)
-    TM->>DB: CommitAsync()
-    DB-->>TM: Acknowledgment (Committed)
-    TM->>DIAG: RecordCommitted(IsolationLevel, duration)
-    TM->>HOOK: AfterCommitAsync(context)
-    TM->>DB: DisposeAsync()
-    TM-->>Client: Success Return
+    Client->>TM: "ExecuteAsync(operation, options)"
+    TM->>CF: "CreateConnectionAsync()"
+    CF-->>TM: "DbConnection (Open)"
+    TM->>DB: "BeginTransactionAsync(IsolationLevel)"
+    DB-->>TM: "DbTransaction"
+    TM->>DIAG: "RecordStarted(IsolationLevel)"
+    TM->>Client: "Invoke operation(ITransactionContext)"
+    Client->>DB: "Execute SQL (Dapper / Queries)"
+    DB-->>Client: "Data / Rows Affected"
+    TM->>HOOK: "BeforeCommitAsync(context)"
+    TM->>DB: "CommitAsync()"
+    DB-->>TM: "Acknowledgment (Committed)"
+    TM->>DIAG: "RecordCommitted(IsolationLevel, duration)"
+    TM->>HOOK: "AfterCommitAsync(context)"
+    TM->>DB: "DisposeAsync()"
+    TM-->>Client: "Success Return"
 ```
 
 ### Transaction State Machine (`TransactionState`)
@@ -545,13 +551,13 @@ sequenceDiagram
 ```mermaid
 stateDiagram-v2
     [*] --> Created
-    Created --> Active: BeginTransactionAsync()
-    Active --> Committed: CommitAsync() [Success]
-    Active --> RolledBack: RollbackAsync() or DisposeAsync()
-    Active --> Failed: Exception during Commit or Execution
-    Failed --> RolledBack: DisposeAsync()
-    Committed --> Disposed: DisposeAsync()
-    RolledBack --> Disposed: DisposeAsync()
+    Created --> Active: "BeginTransactionAsync()"
+    Active --> Committed: "CommitAsync() [Success]"
+    Active --> RolledBack: "RollbackAsync() or DisposeAsync()"
+    Active --> Failed: "Exception during Commit or Execution"
+    Failed --> RolledBack: "DisposeAsync()"
+    Committed --> Disposed: "DisposeAsync()"
+    RolledBack --> Disposed: "DisposeAsync()"
     Disposed --> [*]
 ```
 
@@ -559,16 +565,16 @@ stateDiagram-v2
 
 ```mermaid
 flowchart TD
-    StartOuter[Outer Scope: TransactionManager.BeginAsync] --> OuterActive[Physical Transaction Active]
-    OuterActive --> InnerScope[Inner Scope: UseSavepoint]
-    InnerScope --> SavepointCreated[Database: SAVEPOINT sp_xxx]
-    SavepointCreated --> InnerOp{Inner Operation Succeeded?}
-    InnerOp -- Yes --> SavepointRelease[Release Savepoint / Proceed]
-    InnerOp -- No (Error) --> SavepointRollback[Database: ROLLBACK TO SAVEPOINT sp_xxx]
-    SavepointRollback --> OuterRecover[Outer Scope Catches Error & Recovers]
-    SavepointRelease --> OuterCommit[Outer Scope: CommitAsync Physical Transaction]
+    StartOuter["Outer Scope: TransactionManager.BeginAsync"] --> OuterActive["Physical Transaction Active"]
+    OuterActive --> InnerScope["Inner Scope: UseSavepoint"]
+    InnerScope --> SavepointCreated["Database: SAVEPOINT sp_xxx"]
+    SavepointCreated --> InnerOp{"Inner Operation Succeeded?"}
+    InnerOp -- "Yes" --> SavepointRelease["Release Savepoint / Proceed"]
+    InnerOp -- "No (Error)" --> SavepointRollback["Database: ROLLBACK TO SAVEPOINT sp_xxx"]
+    SavepointRollback --> OuterRecover["Outer Scope Catches Error & Recovers"]
+    SavepointRelease --> OuterCommit["Outer Scope: CommitAsync Physical Transaction"]
     OuterRecover --> OuterCommit
-    OuterCommit --> EndSuccess[All Valid Records Committed]
+    OuterCommit --> EndSuccess["All Valid Records Committed"]
 ```
 
 ---
@@ -602,7 +608,7 @@ flowchart TD
 | `NestedTransactionBehavior.Suppress` not executed | `NestedTransactionBehavior` | `Level5_Processing.cs` | Part 6 added — proves `CurrentContext == null` inside scope |
 | `TransactionalAttribute` never demonstrated | `TransactionalAttribute` | `Level9_Extensions.cs` | Section 5 added — reflection inspection + `IsolationLevel = Serializable` verified |
 | `ITransactionalCommandOptions` pattern incomplete | `ITransactionalCommandOptions` | `Level9_Extensions.cs` | Section 5 improved — AOT-safe alternative explained inline |
-| `TransactionalAttribute` incorrectly marked as deprecated | `TransactionalAttribute` | `docs/api-inventory.md`, `docs/public-api.md`, `docs/showcase-specification.md` | Corrected to active API with AOT note |
+| `TransactionalAttribute` incorrectly marked as deprecated | `TransactionalAttribute` | `docs/api-inventory.md`, `docs/api-reference.md`, `docs/showcase-specification.md` | Corrected to active metadata marker (`ADR-032`) |
 | `TransactionRollbackException(string)` 1-arg constructor not demonstrated | `TransactionRollbackException` | `Level6_ErrorHandling.cs` | Section [2e] added — one-arg constructor with `(none)` inner exception |
 | `TransactionPostCommitException(string)` 1-arg constructor not demonstrated | `TransactionPostCommitException` | `Level6_ErrorHandling.cs` | Section [2f] added — one-arg constructor shown |
 | `TransactionException` base class never shown as catch target | `TransactionException` | `Level6_ErrorHandling.cs` | Section [2g] added — polymorphic catch pattern with architectural guidance |

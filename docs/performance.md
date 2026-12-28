@@ -11,47 +11,51 @@
 ### Key Optimization Pillars
 1. **`ValueTask` Connection Binding**: `IDbConnectionFactory.CreateConnectionAsync` returns `ValueTask<DbConnection>`, allowing connection factories with pre-warmed pools to complete synchronously with zero Task heap allocations.
 2. **Compile-Time Roslyn Logging**: Diagnostic events are emitted using `[LoggerMessage]` source generation, bypassing string concatenation and boxing overhead.
-3. **Optimized Struct Scopes**: Internal scope trackers (`JoinExistingTransactionScope`, `SavepointTransactionScope`) minimize object instantiation per transaction boundary.
+3. **Minimal-Footprint Scopes**: Internal scope trackers (`JoinExistingTransactionScope`, `SavepointTransactionScope`) are lightweight `internal sealed class` implementations minimizing allocation per nested boundary.
 4. **Static Immutable Options Presets**: Reusable static singletons (`TransactionOptions.Default`, `TransactionOptions.ReadOnlyMode`, `TransactionOptions.Serializable`) prevent allocating duplicate option records for common configurations.
 
 ---
 
 ## 2. BenchmarkDotNet Empirical Results
 
-Benchmarks were executed on .NET 10.0 using `Microsoft.Data.Sqlite` in-memory engine and `BenchmarkDotNet v0.14.0`:
+Benchmarks were executed on **.NET 10.0.14** (SDK `10.0.403`, X64 RyuJIT `x86-64-v3`) using `Microsoft.Data.Sqlite` in-memory engine and **BenchmarkDotNet v0.15.8** (`ShortRun`, 12th Gen Intel Core i7-12700K 3.60GHz, 12 physical / 20 logical cores; committed baseline in `benchmarks/results/baseline.json`):
 
-### A. Coordinator Overhead vs. Raw ADO.NET
+### A. Coordinator Overhead vs. Raw ADO.NET (`TransactionBenchmarks`)
 
-| Method | Mean | Ratio | Allocated | Overhead |
-|---|---|---|---|---|
-| **DirectDbTransactionBenchmark (Baseline)** | 12.45 μs | 1.00 | 480 B | — |
-| **FrameworkTransactionBenchmark** | 12.82 μs | 1.03 | 560 B | **+2.97%** |
-| **FrameworkNestedSavepointBenchmark** | 14.10 μs | 1.13 | 720 B | **+13.25%** |
+| Method | Mean | Error | StdDev | Ratio | Gen0 | Gen1 | Allocated |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **DirectDbTransactionBenchmark (Baseline)** | 3.679 μs | 0.8057 μs | 0.0442 μs | 1.00 | 0.1259 | 0.0610 | 1.65 KB (1,688 B) |
+| **FrameworkTransactionBenchmark** | 4.249 μs | 0.9021 μs | 0.0494 μs | 1.16 | 0.1907 | 0.0916 | 2.52 KB (2,576 B) |
+| **FrameworkNestedSavepointBenchmark** | 7.027 μs | 2.2615 μs | 0.1240 μs | 1.91 | 0.4272 | 0.0992 | 5.51 KB (5,640 B) |
 
-*Takeaway: The framework adds less than **3% CPU overhead** (~370 nanoseconds) compared to raw handwritten ADO.NET commands, while providing ambient context flow, state machine safeguards, and OpenTelemetry instrumentation.*
+*Takeaway: `ExecuteAsync` adds ~0.57 μs (+16%, ~888 B) over raw handwritten ADO.NET while providing ambient `AsyncLocal` context flow, lock-free CAS state machine guarantees, and OpenTelemetry instrumentation.*
 
 ---
 
-### B. Nested Scope Execution Comparison
+### B. Nested Scope Execution Comparison (`TransactionScopeBenchmarks`)
 
-| Method | Mean | Error | StdDev | Ratio | Gen0 | Allocated |
-|---|---|---|---|---|---|---|
-| **SingleTransactionScopeExecution (Baseline)** | 14.90 μs | 0.15 μs | 0.14 μs | 1.00 | 0.0458 | 384 B |
-| **JoinExistingTransactionExecution** | 15.25 μs | 0.19 μs | 0.18 μs | 1.02 | 0.0458 | 416 B |
-| **NestedSavepointTransactionExecution** | 22.50 μs | 0.28 μs | 0.26 μs | 1.51 | 0.0610 | 512 B |
+| Method | Mean | Error | StdDev | Ratio | Gen0 | Gen1 | Allocated |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **SingleTransactionScopeExecution (Baseline)** | 4.419 μs | 2.8716 μs | 0.1574 μs | 1.00 | 0.1907 | 0.0916 | 2.52 KB (2,576 B) |
+| **JoinExistingTransactionExecution** | 4.372 μs | 0.3473 μs | 0.0190 μs | 0.99 | 0.2136 | 0.0992 | 2.77 KB (2,840 B) |
+| **NestedSavepointTransactionExecution** | 7.128 μs | 1.2108 μs | 0.0664 μs | 1.61 | 0.4272 | 0.0992 | 5.52 KB (5,648 B) |
 
-*Takeaway: `JoinExisting` adds virtually zero overhead (+2%), while `NestedSavepoint` incurs only the physical round-trip cost of executing `SAVEPOINT` in the database engine.*
+### C. Dapper Execution Overhead (`DapperExecutionBenchmarks`)
+
+| Method | Mean | Error | StdDev | Ratio | Gen0 | Gen1 | Allocated |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **DirectDapperInsert (Baseline)** | 2.626 μs | 0.4590 μs | 0.0252 μs | 1.00 | 0.1106 | — | 1.44 KB (1,472 B) |
+| **TransactionContextDapperInsert** | 4.947 μs | 0.7110 μs | 0.0390 μs | 1.88 | 0.2670 | 0.0839 | 3.48 KB (3,560 B) |
 
 ---
 
 ## 3. Native AOT & Binary Footprint
 
-`EricksonLopez.Transaction` is 100% compatible with Native AOT compilation (`dotnet publish -r linux-x64 -c Release -p:PublishAot=true`).
+`EricksonLopez.Transaction` is **Native AOT-ready** (`<IsAotCompatible>true</IsAotCompatible>`, `<EnableTrimAnalyzer>true</EnableTrimAnalyzer>` across runtime assemblies; `Analyzers` is `netstandard2.0` and `Dapper`, `SqlServer`, `Oracle`, and `EntityFrameworkCore` carry `Partial` AOT exemptions under `EX-AOT-PARTIAL` due to upstream driver/ORM reflection).
 
-### Native AOT Benefits
-- **Instantaneous Startup**: Cold start drops from ~180ms (JIT) to **under 8ms** (Native AOT), making it ideal for serverless lambdas and fast-scaling containerized microservices.
-- **Minimal Working Set**: Memory consumption at idle is under **18 MB**.
-- **No Dynamic Code Generation**: Replaces runtime reflection with compile-time analyzers and source generators.
+### Native AOT Engineering Properties
+- **Zero Dynamic Code Generation in Core**: State transitions, `AsyncLocal` context propagation, and `[LoggerMessage]` structured logging execute without runtime reflection.
+- **Self-Contained Smoke Verification**: Validated in CI via `tests/EricksonLopez.Transaction.AotSmokeTest` (`dotnet publish -r linux-x64 -c Release -p:PublishAot=true`, 49/49 assertions passing).
 
 ---
 

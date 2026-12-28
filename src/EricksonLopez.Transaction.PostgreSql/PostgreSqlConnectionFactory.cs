@@ -19,7 +19,7 @@ public sealed class PostgreSqlConnectionFactory : IDbConnectionFactory, IAsyncDi
     /// Initializes a new instance of the <see cref="PostgreSqlConnectionFactory"/> class with an <see cref="NpgsqlDataSource"/>.
     /// </summary>
     /// <param name="dataSource">The configured PostgreSQL data source.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="dataSource"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="dataSource"/> is <see langword="null"/>.</exception>
     public PostgreSqlConnectionFactory(NpgsqlDataSource dataSource)
     {
         _dataSource = dataSource ?? throw new ArgumentNullException(nameof(dataSource));
@@ -30,7 +30,8 @@ public sealed class PostgreSqlConnectionFactory : IDbConnectionFactory, IAsyncDi
     /// Initializes a new instance of the <see cref="PostgreSqlConnectionFactory"/> class with a connection string.
     /// </summary>
     /// <param name="connectionString">The PostgreSQL database connection string.</param>
-    /// <exception cref="ArgumentException"><paramref name="connectionString"/> is <see langword="null"/> or whitespace</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="connectionString"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="connectionString"/> is empty or consists only of white-space characters.</exception>
     public PostgreSqlConnectionFactory(string connectionString)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
@@ -41,7 +42,7 @@ public sealed class PostgreSqlConnectionFactory : IDbConnectionFactory, IAsyncDi
     /// <inheritdoc/>
     public async ValueTask<DbConnection> CreateConnectionAsync(CancellationToken cancellationToken = default)
     {
-        return await _dataSource.OpenConnectionAsync(cancellationToken);
+        return await _dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc/>
@@ -50,7 +51,14 @@ public sealed class PostgreSqlConnectionFactory : IDbConnectionFactory, IAsyncDi
         return _dataSource.CreateConnection();
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Asynchronously disposes the internally created <see cref="NpgsqlDataSource"/> when this factory owns it.
+    /// </summary>
+    /// <remarks>
+    /// When constructed from a caller-supplied <see cref="NpgsqlDataSource"/>, ownership remains with the caller
+    /// and this method completes immediately without disposing the external data source.
+    /// </remarks>
+    /// <returns>A <see cref="ValueTask"/> representing the asynchronous (or synchronously completed) disposal operation.</returns>
     public async ValueTask DisposeAsync()
     {
         if (_ownsDataSource)
@@ -59,7 +67,13 @@ public sealed class PostgreSqlConnectionFactory : IDbConnectionFactory, IAsyncDi
         }
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Synchronously disposes the internally created <see cref="NpgsqlDataSource"/> when this factory owns it.
+    /// </summary>
+    /// <remarks>
+    /// When constructed from a caller-supplied <see cref="NpgsqlDataSource"/>, ownership remains with the caller
+    /// and this method does not dispose the external data source.
+    /// </remarks>
     public void Dispose()
     {
         if (_ownsDataSource)

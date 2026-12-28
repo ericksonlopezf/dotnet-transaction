@@ -43,9 +43,9 @@ Each release note is organized into standard Keep a Changelog categories:
   - `TransactionPipelineBehavior<TRequest, TResponse>`: Declarative command pipeline behavior.
   - `ITransactionalCommandOptions` for declarative runtime options and `[Transactional]` metadata marker.
 - **EricksonLopez.Transaction.Resilience**:
-  - `TransactionResilienceExtensions.ExecuteWithResilienceAsync`: Automatic retry and backoff around the outer transaction boundary.
+  - `PollyTransactionExtensions.HandleAmbiguousCommit`: Configures Polly policy and predicate builders for `TransactionCommitException` where `IsAmbiguous == true`.
 - **EricksonLopez.Transaction.Analyzers**:
-  - Roslyn Analyzer `ELT001`: Detects and warns about uncommitted or undisposed transaction handles instantiated via `BeginAsync`.
+  - Roslyn Analyzer `ELT001` (`ConnectionManipulationAnalyzer`): Emits compile-time error `ELT001` when directly manipulating `ITransactionContext` / `IDeferredTransactionContext` connections or transactions.
 - **Abstractions**:
   - `TransactionPostCommitException`: Dedicated exception thrown when a physical database commit succeeds, but an `AfterCommitAsync` enlistment callback fails.
   - `IDatabaseDialect`: Interface abstracting database-specific savepoint syntax and error classifiers.

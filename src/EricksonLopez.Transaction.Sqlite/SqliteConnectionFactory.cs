@@ -18,7 +18,8 @@ public sealed class SqliteConnectionFactory : IDbConnectionFactory
     /// Initializes a new instance of the <see cref="SqliteConnectionFactory"/> class with the specified connection string.
     /// </summary>
     /// <param name="connectionString">The SQLite database connection string.</param>
-    /// <exception cref="ArgumentException"><paramref name="connectionString"/> is <see langword="null"/> or whitespace</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="connectionString"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="connectionString"/> is empty or consists only of white-space characters.</exception>
     public SqliteConnectionFactory(string connectionString)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
@@ -35,7 +36,15 @@ public sealed class SqliteConnectionFactory : IDbConnectionFactory
     public async ValueTask<DbConnection> CreateConnectionAsync(CancellationToken cancellationToken = default)
     {
         var connection = new SqliteConnection(_connectionString);
-        await connection.OpenAsync(cancellationToken);
-        return connection;
+        try
+        {
+            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            return connection;
+        }
+        catch
+        {
+            await connection.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
     }
 }

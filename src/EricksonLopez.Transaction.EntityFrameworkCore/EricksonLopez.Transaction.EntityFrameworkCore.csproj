@@ -2,10 +2,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFrameworks>net10.0</TargetFrameworks>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>EricksonLopez.Transaction.EntityFrameworkCore</RootNamespace>
+    <AssemblyName>EricksonLopez.Transaction.EntityFrameworkCore</AssemblyName>
+    <PackageId>EricksonLopez.Transaction.EntityFrameworkCore</PackageId>
+    <Description>Entity Framework Core DbContext transaction bridge extensions for EricksonLopez.Transaction.</Description>
     <Nullable>enable</Nullable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <PackageTags>$(CommonPackageTags);entity-framework-core;efcore;dbcontext;transaction-enlistment;orm;native-aot</PackageTags>
+    <PackageTags>$(CommonPackageTags);transaction;efcore;dbcontext;transaction-enlistment;orm</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

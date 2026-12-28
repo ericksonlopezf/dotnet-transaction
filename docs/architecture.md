@@ -24,32 +24,32 @@ In modern distributed and modular .NET enterprise applications, managing relatio
 The framework is architected with strict package segregation across three tiers (Pure Abstractions, Core Engine, and Integration/Dialect Extensions):
 
 ```mermaid
-graph TD
+flowchart TD
     subgraph Tier0 ["Tier 0: Pure Abstractions"]
-        Abs["EricksonLopez.Transaction.Abstractions<br/>(Pure BCL, Zero Dependencies)"]
+        Abs["EricksonLopez.Transaction.Abstractions (Pure BCL)"]
     end
 
     subgraph Tier1 ["Tier 1: Core Engine"]
-        Core["EricksonLopez.Transaction<br/>(TransactionManager, StateMachine, Diagnostics, DI)"]
+        Core["EricksonLopez.Transaction (TransactionManager, Autonomous, DeferredUoW, Diagnostics)"]
     end
 
     subgraph Tier2Integrations ["Tier 2: Ecosystem Integrations"]
-        Dapper["EricksonLopez.Transaction.Dapper<br/>(CommandDefinition, QueryMultiple)"]
-        ResultPkg["EricksonLopez.Transaction.Result<br/>(ExecuteResultAsync, Result Auto-Rollback)"]
-        Testing["EricksonLopez.Transaction.Testing<br/>(FakeTransactionManager, In-Memory Fakes)"]
-        Mediator["EricksonLopez.Transaction.Mediator<br/>(TransactionPipelineBehavior)"]
-        EFCore["EricksonLopez.Transaction.EntityFrameworkCore<br/>(DbContext UseTransactionAsync)"]
-        Resilience["EricksonLopez.Transaction.Resilience<br/>(Polly HandleAmbiguousCommit)"]
-        Analyzers["EricksonLopez.Transaction.Analyzers<br/>(Roslyn Connection Analyzer: ELT001)"]
+        Dapper["EricksonLopez.Transaction.Dapper (CommandDefinition, QueryMultiple)"]
+        ResultPkg["EricksonLopez.Transaction.Result (ExecuteResultAsync)"]
+        Testing["EricksonLopez.Transaction.Testing (FakeTransactionManager, FakeAutonomousTransactionRunner)"]
+        Mediator["EricksonLopez.Transaction.Mediator (TransactionPipelineBehavior)"]
+        EFCore["EricksonLopez.Transaction.EntityFrameworkCore (UseTransactionAsync)"]
+        Resilience["EricksonLopez.Transaction.Resilience (HandleAmbiguousCommit)"]
+        Analyzers["EricksonLopez.Transaction.Analyzers (Roslyn ELT001)"]
     end
 
     subgraph Tier2Dialects ["Tier 2: Relational Dialect Providers"]
-        PG["EricksonLopez.Transaction.PostgreSql<br/>(NpgsqlDataSource, SQLSTATE 40001/40P01/25P02)"]
-        MSSQL["EricksonLopez.Transaction.SqlServer<br/>(Microsoft.Data.SqlClient, Error 1205/3960)"]
-        MySQL["EricksonLopez.Transaction.MySql<br/>(MySqlConnector, Error 1213/1205)"]
-        MariaDB["EricksonLopez.Transaction.MariaDb<br/>(MySqlConnector, Aria/InnoDB Savepoints)"]
-        Oracle["EricksonLopez.Transaction.Oracle<br/>(Oracle.ManagedDataAccess.Core, ORA-00060)"]
-        Sqlite["EricksonLopez.Transaction.Sqlite<br/>(Microsoft.Data.Sqlite, SQLITE_BUSY/LOCKED)"]
+        PG["EricksonLopez.Transaction.PostgreSql (NpgsqlDataSource, PostgreSqlTransactionManager)"]
+        MSSQL["EricksonLopez.Transaction.SqlServer (SqlClient, Error 1205 and 3960)"]
+        MySQL["EricksonLopez.Transaction.MySql (MySqlConnector, Error 1213 and 1205)"]
+        MariaDB["EricksonLopez.Transaction.MariaDb (MySqlConnector, Error 1213 and 1205)"]
+        Oracle["EricksonLopez.Transaction.Oracle (ODP.NET, ORA-00060 and ORA-08177)"]
+        Sqlite["EricksonLopez.Transaction.Sqlite (Microsoft.Data.Sqlite, SQLITE_BUSY and LOCKED)"]
     end
 
     Core --> Abs
@@ -57,7 +57,6 @@ graph TD
     ResultPkg --> Abs
     Testing --> Abs
     Mediator --> Abs
-    Mediator --> ResultPkg
     EFCore --> Abs
     Resilience --> Abs
     Analyzers --> Abs
@@ -78,41 +77,40 @@ graph TD
 
 ---
 
-## 3. End-to-End System Flow (Phase 2 Functional Map)
+## 3. End-to-End System Flow (Archetype II Functional Map)
 
-The following diagram illustrates the complete execution flow from application entry point down to physical persistence, outbox dispatch, confirmation, and resource cleanup:
+The following diagram illustrates the complete execution flow from application entry point down to lazy or eager acquisition, physical persistence, telemetry/enlistment evaluation, confirmation, and deterministic cleanup:
 
 ```mermaid
-flowchart TD
-    subgraph EntryPoint ["1. Application Entry Point"]
-        CMD["Controller / API Endpoint / Worker"] --> MED["Mediator Pipeline / Command Handler"]
+flowchart LR
+    subgraph EntryPoint ["1. Application Entry and Mediation"]
+        CMD["Controller / API Endpoint / Worker"] --> PIPE["TransactionPipelineBehavior&lt;TRequest, TResponse&gt;"]
     end
 
-    subgraph ProcessingLayer ["2. Processing Layer"]
-        MED --> PIPELINE["TransactionPipelineBehavior"]
-        PIPELINE --> TM["ITransactionManager.ExecuteAsync()"]
-        TM --> CTX["Initialize AsyncLocal&lt;ITransactionContext&gt;"]
-        TM --> ENLIST["Trigger BeforeCommit Enlistments"]
+    subgraph AcquisitionLayer ["2. Boundary and Resource Acquisition"]
+        PIPE --> TM["ITransactionManager (Eager or Deferred)"]
+        TM --> CTX["Ambient AsyncLocal&lt;ITransactionContext&gt;"]
+        CTX --> INTERCEPT["ITransactionLifecycleInterceptor.OnTransactionOpenedAsync()"]
     end
 
-    subgraph PersistenceLayer ["3. Persistence Layer"]
-        CTX --> REPO1["Order Repository (Dapper / SQL)"]
-        CTX --> REPO2["Inventory Repository (EF Core UseTransactionAsync)"]
-        CTX --> OUTBOX["Transactional Outbox Repository"]
+    subgraph PersistenceLayer ["3. Persistence Execution"]
+        INTERCEPT --> REPO1["Order Repository (Dapper TransactionDapperExtensions)"]
+        INTERCEPT --> REPO2["Inventory Repository (EF Core UseTransactionAsync)"]
+        INTERCEPT --> OUTBOX["Transactional Outbox Enlistment"]
         REPO1 --> DB[("Relational Database Engine")]
         REPO2 --> DB
         OUTBOX --> DB
     end
 
-    subgraph DispatchLayer ["4. Despatch & Confirmation Layer"]
-        DB --> COMMIT{"Physical COMMIT Execution"}
-        COMMIT -->|Success| CONFIRM["Trigger AfterCommit Enlistments<br/>(Publish Domain Events)"]
-        COMMIT -->|Transient Drop| AMBIGUOUS["Set IsAmbiguous = true<br/>Trigger Idempotency Reconciliation"]
-        COMMIT -->|SQL Error / Abort| ROLLBACK["Execute ROLLBACK<br/>Trigger AfterRollback Enlistments"]
+    subgraph ConfirmationLayer ["4. Outcome and State Transition"]
+        DB --> COMMIT{"Physical COMMIT or Result Evaluation"}
+        COMMIT -->|"Success"| CONFIRM["Run AfterCommitAsync() and RecordCommitted()"]
+        COMMIT -->|"Socket Drop"| AMBIGUOUS["Throw TransactionCommitException (IsAmbiguous = true)"]
+        COMMIT -->|"Fault or Result.IsFailure"| ROLLBACK["Execute ROLLBACK and AfterRollbackAsync()"]
     end
 
-    subgraph CleanupLayer ["5. Cleanup & Resource Release"]
-        CONFIRM --> CLEANUP["Restore Ambient AsyncLocal<br/>Close & Return Connection to Pool"]
+    subgraph CleanupLayer ["5. Deterministic Release"]
+        CONFIRM --> CLEANUP["Restore AsyncLocal and Dispose if OwnsConnection"]
         AMBIGUOUS --> CLEANUP
         ROLLBACK --> CLEANUP
     end
@@ -122,94 +120,95 @@ flowchart TD
 
 ## 4. Core Types Design & Public Contracts
 
-### 52 Public API Elements Summary
+### 67 Public Types Summary Across 15 Packages
 
-The public API is divided into 15 packages. Key contracts include:
+The public API is divided into 15 packages (see [`docs/showcase/api-inventory.md`](showcase/api-inventory.md) for the complete 9-column AST inventory). Key contracts include:
 
 | Interface / Type | Package | Responsibility |
 |---|---|---|
 | `ITransactionManager` | `Abstractions` | Primary Coordinator: orchestrates automatic (`ExecuteAsync`) and explicit (`BeginAsync`) transaction boundaries. |
 | `ITransaction` | `Abstractions` | Transaction Lifecycle Handle: encapsulates explicit `CommitAsync`, `RollbackAsync`, and `CreateSavepointAsync` controls. |
-| `ITransactionContext` | `Abstractions` | Ambient Context Handle: exposes active `Connection`, `Transaction`, `TransactionState`, cancellation tokens, and enlistments. |
+| `ITransactionContext` | `Abstractions` | Ambient Context Handle: exposes active `Connection`, `Transaction`, `State`, cancellation tokens, `IsRollbackOnly`, and enlistments. |
+| `IDeferredTransactionContext` | `Abstractions` | Deferred Context Handle: adds non-materializing inspection (`IsMaterialized`, `ActiveConnection`, `ActiveTransaction`) and `EnsureMaterializedAsync`. |
+| `IDeferredTransactionUnitOfWork` | `Abstractions` | Unit-of-Work Contract: coordinates `EnsureTransactionAsync` and `BeginExplicitTransactionAsync`. |
+| `IAutonomousTransactionRunner` | `Abstractions` | Autonomous Coordinator: executes durable `RequireNew` writes surviving outer rollbacks. |
 | `ISavepoint` | `Abstractions` | Nested Savepoint Handle: controls partial rollback (`RollbackAsync`) and release (`ReleaseAsync`) within an active transaction. |
-| `ITransactionEnlistment` | `Abstractions` | Lifecycle Participant: provides hooks: `BeforeCommitAsync`, `AfterCommitAsync`, `AfterRollbackAsync`, `OnExceptionAsync`. |
-| `IDbConnectionFactory` | `Abstractions` | Abstract Connection Provider: resolves engine-specific `DbConnection` instances asynchronously. |
-| `IDatabaseDialect` | `Abstractions` | Dialect Specification: encapsulates savepoint syntax, command formatting, and error classification. |
-| `TransactionOptions` | `Abstractions` | Immutable Configuration: defines `IsolationLevel`, `Timeout`, `ReadOnly`, `NestedBehavior`, `SanitizeTelemetryMetadata`, and `TransactionName`. |
+| `ITransactionEnlistment` | `Abstractions` | Lifecycle Participant: provides hooks `BeforeCommitAsync`, `AfterCommitAsync`, `AfterRollbackAsync`, `OnExceptionAsync`. |
+| `ITransactionLifecycleInterceptor` | `Abstractions` | Session Hook: executes `OnTransactionOpenedAsync` immediately when a physical transaction opens. |
+| `IDbConnectionFactory` | `Abstractions` | Abstract Connection Provider: resolves engine-specific `DbConnection` instances asynchronously or synchronously. |
+| `IDatabaseDialect` | `Abstractions` | Dialect Specification: encapsulates savepoint syntax and read-only session enforcement. |
+| `TransactionOptions` | `Abstractions` | Immutable Configuration: `IsolationLevel`, `Timeout`, `ReadOnly`, `NestedBehavior`, `TransactionName`, `SanitizeTelemetryMetadata`, `OwnsConnection`, `DeferAcquisition`, `CommitOnFailure`. |
 | `TransactionState` | `Abstractions` | State Enum: `Created`, `Active`, `Committed`, `RolledBack`, `Failed`, `Disposed`. |
 | `NestedTransactionBehavior` | `Abstractions` | Policy Enum: `UseSavepoint`, `JoinExisting`, `RequireNew`, `Suppress`. |
-| `TransactionManager` | `Transaction` | Concrete Coordinator: thread-safe state machine, `AsyncLocal` ambient propagation, and OpenTelemetry instrumentation. |
-| `TransactionPipelineBehavior<TRequest, TResponse>` | `Mediator` | Declarative Mediator Behavior: enlists command handlers in transactions matching `ITransactionalCommandOptions` options. |
-| `DbContextTransactionExtensions` | `EntityFrameworkCore` | EF Core Bridge: synchronizes `DbContext` with ambient `ITransactionContext` via `UseTransactionAsync`. |
-| `PollyTransactionExtensions` | `Resilience` | Resilience Bridge: executes transient retry policies around outer transaction boundaries. |
+| `TransactionManager` | `Transaction` | Concrete Coordinator: CAS state machine, `AsyncLocal` ambient propagation, and OpenTelemetry instrumentation. |
+| `DeferredTransactionUnitOfWork` | `Transaction` | Scoped UoW Coordinator: thread-safe lazy materialization and `CommitOwnedTransactionAsync`. |
+| `AutonomousTransactionRunner` | `Transaction` | Concrete Autonomous Runner: enforces `RequireNew` and timeout budgets. |
+| `TransactionPipelineBehavior<TRequest, TResponse>` | `Mediator` | Declarative Mediator Behavior: enlists commands matching `ITransactionalCommandOptions`, `IDeferredTransactionalCommand`, and failure commit policies. |
+| `DbContextTransactionExtensions` | `EntityFrameworkCore` | EF Core Bridge: materializes deferred context if needed and synchronizes `DbContext` via `UseTransactionAsync`. |
+| `PollyTransactionExtensions` | `Resilience` | Resilience Bridge: configures Polly v7/v8 `HandleAmbiguousCommit` predicates. |
+| `ConnectionManipulationAnalyzer` | `Analyzers` | Roslyn Diagnostic (`ELT001`): forbids manual lifecycle calls on context-managed `DbConnection` and `DbTransaction`. |
 
 ---
 
 ## 5. Transaction State Machine & Transitions
 
-The transaction lifecycle is governed by an explicit state machine (`TransactionStateMachine`) ensuring deterministic, thread-safe transitions:
+The transaction lifecycle is governed by an explicit lock-free CAS state machine (`TransactionStateMachine`) ensuring deterministic, thread-safe transitions:
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Created: Instantiate Transaction Handle
-    Created --> Active: BeginAsync()
-    
-    Active --> Active: CreateSavepointAsync()
-    Active --> Committed: CommitAsync() [Success]
-    Active --> RolledBack: RollbackAsync() [Explicit / Failure]
-    Active --> Failed: Commit Exception [Network Disconnect / Driver Timeout]
-    
-    Committed --> Disposed: DisposeAsync()
-    RolledBack --> Disposed: DisposeAsync()
-    Failed --> Disposed: DisposeAsync()
-    
-    Active --> RolledBack: DisposeAsync() without Commit (Safety Auto-Rollback)
+    [*] --> Created: "Instantiate Transaction Handle"
+    Created --> Active: "BeginAsync()"
+    Active --> Active: "CreateSavepointAsync()"
+    Active --> Committed: "CommitAsync() succeeds"
+    Active --> RolledBack: "RollbackAsync() or DisposeAsync() without commit"
+    Active --> Failed: "Commit or Rollback throws before completion"
+    Committed --> Disposed: "DisposeAsync()"
+    RolledBack --> Disposed: "DisposeAsync()"
+    Failed --> Disposed: "DisposeAsync()"
     Disposed --> [*]
 ```
 
 ### State Machine Invariants
 1. **At-Most-Once Commit**: Calling `CommitAsync()` on an already committed, rolled-back, or failed transaction throws `TransactionStateException`.
 2. **Auto-Rollback on Dispose**: If an active transaction is disposed without an explicit successful commit, `DisposeAsync()` automatically executes a safe rollback.
-3. **Commit Failure Ambiguity**: If an exception occurs during physical ADO.NET `CommitAsync()`, state transitions to `Failed` and `TransactionCommitException.IsAmbiguous` is set to `true` if the failure occurred after the commit command was dispatched to the socket.
+3. **Commit Failure Ambiguity**: If an exception occurs during physical ADO.NET `CommitAsync()`, state transitions to `Failed` and `TransactionCommitException.IsAmbiguous` is set to `true` if the failure occurred after the commit command was dispatched to the socket. `Committed` is permanent and never transitions to `Failed`.
 
 ---
 
 ## 6. Ambient Context Flow & Sequence Diagram
 
-`TransactionManager` coordinates transactional execution across asynchronous call stacks via `AsyncLocal<ITransactionContext?>`:
+`TransactionManager` coordinates transactional execution across asynchronous call stacks via `AsyncLocal`:
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant App as Application / Mediator
-    participant TM as TransactionManager
-    participant Ctx as ITransactionContext (AsyncLocal)
-    participant Enlist as ITransactionEnlistment
-    participant DB as Relational Database
+    participant App as "Application / Mediator"
+    participant TM as "TransactionManager"
+    participant Ctx as "ITransactionContext (AsyncLocal)"
+    participant Hook as "ITransactionLifecycleInterceptor"
+    participant Enlist as "ITransactionEnlistment"
+    participant DB as "Relational Database"
 
-    App->>TM: ExecuteAsync(operation, options)
-    TM->>DB: Open DbConnection & BeginTransactionAsync()
-    TM->>Ctx: Create Context & Set AsyncLocal
-    TM->>App: Invoke operation(context)
-    
-    App->>DB: Execute Dapper / EF Core Commands
-    App->>Enlist: Enlist Participant (e.g., Outbox / Cache)
-    
-    App-->>TM: Operation Succeeded
-    TM->>Enlist: BeforeCommitAsync(context)
-    TM->>DB: CommitAsync()
-    
+    App->>TM: "ExecuteAsync(operation, options)"
+    TM->>DB: "Open DbConnection and BeginTransactionAsync()"
+    TM->>Ctx: "Create Context and Install AmbientScopeNode"
+    TM->>Hook: "OnTransactionOpenedAsync(context)"
+    TM->>App: "Invoke operation(context)"
+    App->>DB: "Execute Dapper / EF Core Commands"
+    App->>Enlist: "Enlist(participant)"
+    App-->>TM: "Operation Succeeded"
+    TM->>Enlist: "BeforeCommitAsync(context)"
+    TM->>DB: "CommitAsync()"
     alt Commit Succeeded
-        TM->>Enlist: AfterCommitAsync(context)
-        TM->>Ctx: State = Committed
+        TM->>Enlist: "AfterCommitAsync(context)"
+        TM->>Ctx: "State = Committed"
     else Commit Threw Exception
-        TM->>Ctx: State = Failed
-        TM->>Enlist: OnExceptionAsync(context, ex)
+        TM->>Ctx: "State = Failed"
+        TM->>Enlist: "OnExceptionAsync(context, ex)"
     end
-    
-    TM->>TM: Restore Ambient AsyncLocal (null)
-    TM->>DB: Dispose & Return Connection
-    TM-->>App: Completed
+    TM->>TM: "Restore Parent AsyncLocal Node"
+    TM->>DB: "Dispose Connection if OwnsConnection"
+    TM-->>App: "Completed"
 ```
 
 ---
@@ -219,23 +218,21 @@ sequenceDiagram
 When `ExecuteAsync` or `BeginAsync` is invoked while an ambient transaction is already active, `TransactionManager` evaluates `TransactionOptions.NestedBehavior`:
 
 1. **`UseSavepoint` (Default)**: Creates an internal relational `ISavepoint` (`SavepointTransactionScope`). If the inner scope throws an unhandled exception caught by the outer caller, only the savepoint is rolled back (`ROLLBACK TO SAVEPOINT`), leaving the outer transaction healthy.
-2. **`JoinExisting`**: Enlists in the active transaction without creating savepoints (`JoinExistingTransactionScope`). Any failure in the inner scope invalidates the whole transaction (all-or-nothing participation).
-3. **`RequireNew`**: Suspends the ambient transaction and opens a completely independent physical database connection and transaction.
+2. **`JoinExisting`**: Enlists in the active transaction without creating savepoints (`JoinExistingTransactionScope`). Any failure or disposal without commit calls `SetRollbackOnly` on the parent context.
+3. **`RequireNew`**: Suspends the ambient transaction and opens a completely independent physical database connection and transaction (also used by `AutonomousTransactionRunner`).
 4. **`Suppress`**: Suspends the ambient transaction context (`SuppressedTransactionScope`), executing inner operations non-transactionally without ambient context pollution. Upon disposal, the outer ambient context is safely restored.
 
 ```mermaid
-graph TD
+flowchart TD
     subgraph PhysicalTx ["Physical Transaction Boundary (DbTransaction)"]
-        Outer["Outer ExecuteAsync: Insert Order & Charges"]
-        
+        Outer["Outer ExecuteAsync(): Insert Order and Charges"]
         subgraph SavepointScope ["Nested Savepoint Scope (ISavepoint)"]
-            SP1["Savepoint 'SP_1' Created"]
+            SP1["Savepoint 'sp_1' Created"]
             Op["Attempt Loyalty Bonus Points Insert"]
             Fail["Points Insert Fails (Conflict)"]
-            RollbackSP["ROLLBACK TO SAVEPOINT SP_1"]
+            RollbackSP["ROLLBACK TO SAVEPOINT sp_1"]
         end
-        
-        Audit["Fallback: Log Audit & Enlist Outbox"]
+        Audit["Fallback: Log Audit and Enlist Outbox"]
         PhysicalCommit["Physical COMMIT: Order Preserved"]
     end
 
@@ -251,68 +248,117 @@ graph TD
 
 ## 8. Mediator Pipeline & Declarative Boundaries
 
-With `EricksonLopez.Transaction.Mediator`, transactional boundaries are managed using pipeline behaviors. The `TransactionPipelineBehavior<TRequest, TResponse>` inspects whether the incoming command implements `ITransactionalCommandOptions` at runtime to resolve custom transaction options without reflection.
+With `EricksonLopez.Transaction.Mediator`, transactional boundaries are managed using pipeline behaviors. `TransactionPipelineBehavior<TRequest, TResponse>` inspects `ITransactionalCommandOptions`, `IDeferredTransactionalCommand`, `TransactionPipelineOptions`, `ICommitOnFailureCommand`, and `IConditionalCommitCommand<TResponse>` without reflection.
 
-> **Note:** The `[Transactional]` attribute is a **metadata marker** for documentation and tooling purposes. It is **not** inspected by the pipeline at runtime. To configure runtime transaction options, implement `ITransactionalCommandOptions` on the command class.
+> **Note:** `[Transactional]` is a **metadata marker** for documentation and tooling purposes (`ADR-032`). It is **not** inspected by the pipeline at runtime.
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Client as API Controller
-    participant Pipe as Mediator Pipeline
-    participant TxBehavior as TransactionPipelineBehavior
-    participant TM as ITransactionManager
-    participant Handler as CreateOrderCommandHandler
-    participant DB as Relational Database
+    participant Client as "API Controller"
+    participant Pipe as "Mediator Pipeline"
+    participant TxBehavior as "TransactionPipelineBehavior"
+    participant TM as "ITransactionManager"
+    participant Handler as "CreateOrderCommandHandler"
+    participant DB as "Relational Database"
 
-    Client->>Pipe: Send(CreateOrderCommand)
-    Pipe->>TxBehavior: Handle(command)
-    TxBehavior->>TxBehavior: Check ITransactionalCommandOptions (cast, no reflection)
-    TxBehavior->>TM: ExecuteAsync(options)
-    TM->>DB: BeginTransactionAsync()
-    TM->>Handler: Handle(command, cancellationToken)
-    Handler->>DB: Insert Order & Items
-    Handler-->>TM: Result&lt;OrderResponse&gt;.Success
-    TM->>DB: CommitAsync()
-    TM-->>TxBehavior: Success
-    TxBehavior-->>Pipe: Response
-    Pipe-->>Client: 200 OK
+    Client->>Pipe: "Send(CreateOrderCommand)"
+    Pipe->>TxBehavior: "Handle(command, next, ct)"
+    TxBehavior->>TxBehavior: "Resolve ITransactionalCommandOptions (cast, zero reflection)"
+    TxBehavior->>TM: "BeginAsync(options, combinedToken)"
+    TM->>DB: "BeginTransactionAsync() (or Defer until first SQL)"
+    TxBehavior->>Handler: "next.InvokeAsync()"
+    Handler->>DB: "Insert Order and Items"
+    Handler-->>TxBehavior: "Result<OrderResponse>.Success"
+    TxBehavior->>TM: "CommitAsync(combinedToken)"
+    TM->>DB: "CommitAsync()"
+    TxBehavior-->>Pipe: "Response"
+    Pipe-->>Client: "200 OK"
 ```
 
 ---
 
-## 9. Error Handling & Recovery Decision Tree
+## 9. Structural Class Relationships & Error Recovery Decision Tree
+
+```mermaid
+classDiagram
+    class ITransactionManager {
+        +CurrentContext ITransactionContext?
+        +BeginAsync(TransactionOptions?, CancellationToken) Task~ITransaction~
+        +ExecuteAsync(Func, TransactionOptions?, CancellationToken) Task
+    }
+    class TransactionManager {
+        +CurrentContext ITransactionContext?
+        +BeginAsync(TransactionOptions?, CancellationToken) Task~ITransaction~
+    }
+    class PostgreSqlTransactionManager {
+        +CurrentContext ITransactionContext?
+        +BeginAsync(TransactionOptions?, CancellationToken) Task~ITransaction~
+    }
+    class IDeferredTransactionUnitOfWork {
+        +HasMaterializedTransaction bool
+        +EnsureTransactionAsync(CancellationToken) ValueTask~ITransactionContext~
+        +BeginExplicitTransactionAsync(TransactionOptions?, CancellationToken) Task~ITransaction~
+    }
+    class IAutonomousTransactionRunner {
+        +ExecuteAsync(Func, TransactionOptions?, CancellationToken) Task
+    }
+    class ITransactionContext {
+        +TransactionId Guid
+        +Connection DbConnection
+        +Transaction DbTransaction
+        +IsRollbackOnly bool
+        +SetRollbackOnly(string) void
+    }
+    class IDeferredTransactionContext {
+        +IsMaterialized bool
+        +EnsureMaterializedAsync(CancellationToken) ValueTask
+    }
+
+    ITransactionManager <|.. TransactionManager
+    ITransactionManager <|.. PostgreSqlTransactionManager
+    IDeferredTransactionUnitOfWork <|.. DeferredTransactionUnitOfWork
+    IAutonomousTransactionRunner <|.. AutonomousTransactionRunner
+    ITransactionContext <|-- IDeferredTransactionContext
+```
 
 ```mermaid
 flowchart TD
     ERR["Exception Occurs During Execution"] --> CHECK_TYPE{"At What Stage Did Failure Occur?"}
-    
-    CHECK_TYPE -->|Inside Operation Delegate| INNER["Operation Exception"]
-    CHECK_TYPE -->|During CommitAsync()| COMMIT_FAIL["Commit Exception"]
-    
+
+    CHECK_TYPE -->|"Inside Operation Delegate"| INNER["Operation Exception"]
+    CHECK_TYPE -->|"During CommitAsync()"| COMMIT_FAIL["Commit Exception"]
+
     INNER --> NESTED_CHECK{"Is Active Scope a Savepoint?"}
-    NESTED_CHECK -->|Yes (UseSavepoint)| SP_ROLL["Execute ROLLBACK TO SAVEPOINT<br/>Outer Transaction Remains Active"]
-    NESTED_CHECK -->|No (Root / JoinExisting)| ROOT_ROLL["Execute Full ROLLBACK<br/>Trigger AfterRollback Enlistments"]
-    
+    NESTED_CHECK -->|"Yes (UseSavepoint)"| SP_ROLL["Execute ROLLBACK TO SAVEPOINT (Outer Remains Active)"]
+    NESTED_CHECK -->|"No (Root or JoinExisting)"| ROOT_ROLL["Execute Full ROLLBACK and AfterRollbackAsync()"]
+
     COMMIT_FAIL --> AMBIGUOUS_CHECK{"Was Commit Command Dispatched to Socket?"}
-    AMBIGUOUS_CHECK -->|Yes (Network Drop / Timeout)| MARK_AMBIGUOUS["Wrap in TransactionCommitException<br/>Set IsAmbiguous = true"]
-    AMBIGUOUS_CHECK -->|No (Driver Validation Failure)| MARK_UNAMBIGUOUS["Wrap in TransactionCommitException<br/>Set IsAmbiguous = false"]
-    
-    MARK_AMBIGUOUS --> RECONCILE["Idempotency Reconciliation:<br/>Check Outbox / Status by Business Key"]
-    ROOT_ROLL --> RETRY_CHECK{"Is Exception Transient Concurrency Error?<br/>(40001, 1205, ORA-00060)"}
-    RETRY_CHECK -->|Yes| RESILIENCE["Outer Resilience Policy Retries Entire Boundary"]
-    RETRY_CHECK -->|No| RETHROW["Rethrow Exception to Caller"]
+    AMBIGUOUS_CHECK -->|"Yes (Network Drop or Timeout)"| MARK_AMBIGUOUS["Throw TransactionCommitException (IsAmbiguous = true)"]
+    AMBIGUOUS_CHECK -->|"No (Pre-Dispatch Validation)"| MARK_UNAMBIGUOUS["Throw TransactionCommitException (IsAmbiguous = false)"]
+
+    MARK_AMBIGUOUS --> RECONCILE["Idempotency Reconciliation via HandleAmbiguousCommit()"]
+    ROOT_ROLL --> RETRY_CHECK{"Is Exception Transient? (*ErrorClassifier.IsTransient)"}
+    RETRY_CHECK -->|"Yes"| RESILIENCE["Outer Resilience Policy Retries Entire Boundary"]
+    RETRY_CHECK -->|"No"| RETHROW["Rethrow Exception to Caller"]
 ```
 
 ---
 
 ## 10. Non-Functional Invariants & Architectural Rejections
 
-### Core Invariants
-- **Zero Reflection in Hot Paths**: All state transitions, context lookups, and parameter bindings execute without unconstrained reflection.
-- **Native AOT & Trimming**: 100% compliant with .NET `PublishAot` and trimming analyzers (`EnableTrimAnalyzer=true`).
-- **Low Allocation Footprint**: Reusable structs, static options presets, and `ValueTask` bindings used across critical execution paths.
-- **High-Performance Structured Logging**: Zero-allocation logging implemented via `[LoggerMessage]` source generator in `TransactionManager`.
+### Core Invariants & Native AOT Boundaries
+- **Zero Reflection in Core Engine**: All state transitions, `AsyncLocal` context lookups, and Mediator policy checks execute without unconstrained reflection.
+- **Native AOT & Trimming Status (`Partial` Family Aggregate)**: Core, `Abstractions`, `PostgreSql`, `MySql`, `MariaDb`, `Sqlite`, `Result`, `Testing`, `Mediator`, and `Resilience` are **Full Native AOT** (`<IsAotCompatible>true</IsAotCompatible>`, `<EnableTrimAnalyzer>true</EnableTrimAnalyzer>`). Under `EX-AOT-PARTIAL`, `Dapper`, `SqlServer` (`Microsoft.Data.SqlClient`), `Oracle` (`ODP.NET`), and `EntityFrameworkCore` (`Microsoft.EntityFrameworkCore.Relational`) are classified as **Partial AOT** due to upstream driver/ORM reflection paths; `Analyzers` targets `netstandard2.0` (`IsAotCompatible=false`, `NotApplicable`).
+- **Low Allocation Footprint**: `TransactionOptions.Default` singleton, `ValueTask` bindings, and `[LoggerMessage]` source-generated logging.
+- **Compile-Time Lifecycle Safety**: `ConnectionManipulationAnalyzer` (`ELT001`) rejects manual `DbConnection`/`DbTransaction` mutations on `ITransactionContext` and `IDeferredTransactionContext`.
+
+### Distributed & Transactional Safety Boundaries (`(a)-(e)`)
+1. **(a) Preconditions**: Valid non-null `IDbConnectionFactory` / delegate; `TransactionOptions` with valid timeout (`> TimeSpan.Zero` or `null`) and supported `IsolationLevel`; `NestedTransactionBehavior.Suppress` scopes must use parameterless `ExecuteAsync(Func<Task>, ...)` overloads (context-taking overloads throw `InvalidOperationException` when suppressed); single-threaded sequential operations per active `DbConnection`/`DbTransaction` (no `Task.WhenAll` over a shared connection).
+2. **(b) Consistency Boundary**: Strict single-database ACID boundary backed by relational engine transactions and `SAVEPOINT` semantics. Cross-database Two-Phase Commit (2PC / MSDTC) is explicitly rejected (`ADR-012`); cross-service workflows must use `EricksonLopez.Outbox` + `EricksonLopez.Idempotency` (within-store transactional atomicity vs at-least-once network dispatch).
+3. **(c) Failure Model**: Domain/validation failures returned via `EricksonLopez.Result` (`ExecuteResultAsync`, `TransactionPipelineBehavior`) automatically roll back without throwing exceptions unless `ICommitOnFailureCommand` / `CommitOnFailure = true` is explicitly opted in; physical/driver failures throw typed exceptions (`TransactionCommitException`, `TransactionTimeoutException`, `TransactionStateException`).
+4. **(d) Temporal & Scope Semantics**: Outer transaction deadlines (`TransactionOptions.Timeout`) propagate via linked `CancellationTokenSource`; nested `UseSavepoint` rolls back only the inner savepoint while leaving the outer transaction intact; `JoinExisting` shares the outer transaction and marks `SetRollbackOnly` on failure; `RequireNew` and `AutonomousTransactionRunner` open isolated physical connections surviving outer rollbacks.
+5. **(e) Safety & Liveness Guarantees**: Lock-free CAS `TransactionStateMachine` prevents double-commit/double-rollback (`TransactionStateException`); `DisposeAsync()` guarantees auto-rollback of uncommitted scopes; when a socket drops after `COMMIT` dispatch (`TransactionCommitException.IsAmbiguous == true`), the library never performs blind automatic retries (`ADR-004`/`ADR-011`) and delegates idempotent reconciliation to the caller (`PollyTransactionExtensions.HandleAmbiguousCommit` / Outbox verification).
 
 ### Systematic Architectural Rejections
 1. **Rejection of Distributed 2PC (MSDTC)**: Distributed two-phase commit introduces severe availability bottlenecks and blocking locks. Distributed consistency must be achieved via Sagas and the Transactional Outbox pattern ([ADR-012](decisions/index.md)).

@@ -11,30 +11,30 @@
 The continuous integration and build verification pipeline enforces strict automated quality gates. Mutation testing is decoupled from PR CI to maintain rapid feedback cycles and is enforced as an **asynchronous deferred quality gate on `main`** and a **conditional validation gate on release** matching the `EricksonLopez.SqlBuilder` architecture:
 
 ```mermaid
-graph TD
+flowchart TD
     subgraph PR_CI ["PR Fast Gate (.github/workflows/ci.yml)"]
-        A[Pull Request] --> B[1. Repo Compliance Audit<br/>scripts/verify-compliance.ps1]
-        B --> C[2. Build, Test & Coverage<br/>net8.0, net9.0, net10.0]
-        C --> D[3. Codecov Upload<br/>Cobertura Coverage]
-        C --> E[4. Native AOT Smoke Test<br/>linux-x64 Self-Contained Binary]
-        E --> F[PR Merge Eligible<br/>No Stryker Blocking Gate]
+        A["Pull Request"] --> B["1. Repo Compliance Audit (scripts/verify-compliance.ps1)"]
+        B --> C["2. Build, Test & Coverage (net10.0)"]
+        C --> D["3. Codecov Upload (Cobertura Coverage)"]
+        C --> E["4. Native AOT Smoke Test (linux-x64 Self-Contained Binary)"]
+        E --> F["PR Merge Eligible (No Stryker Blocking Gate)"]
     end
 
     subgraph Main_Mutation ["Async Deferred Quality Gate (.github/workflows/mutation-testing.yml)"]
-        G[Push to main / Weekly Cron / Dispatch] --> H[Stryker Matrix: 15 Packages<br/>Timeout: 180m | Concurrency: Cancel In-Progress]
-        H --> I[Record Package Summaries<br/>HTML/JSON Artifacts]
-        I --> J[Consolidated Quality Gate Job]
-        J --> K[Publish Commit Status<br/>mutation-testing/stryker >=95%]
+        G["Push to main / Weekly Cron / Dispatch"] --> H["Stryker Matrix: 15 Packages (Timeout: 180m)"]
+        H --> I["Record Package Summaries (HTML/JSON Artifacts)"]
+        I --> J["Consolidated Quality Gate Job"]
+        J --> K["Publish Commit Status (mutation-testing/stryker >= 95%)"]
     end
 
     subgraph ReleaseFlow ["Release Pipeline (.github/workflows/publish.yml)"]
-        L[Release Please / Published Release] --> M[Verify Mutation Gate<br/>scripts/verify-mutation-gate.js]
-        M -->|Evidence Valid & Fresh <= 7d & No src Drift| N[Reuse main Result<br/>needs_stryker=false]
-        M -->|Expired >7d, src Drift, or Missing| O[Run Stryker Conditionally<br/>needs_stryker=true]
-        N --> P[Pack Packages -c Release]
-        O -->|Score >= 95%| P
-        O -->|Score < 95%| Q[❌ Release Blocked]
-        P --> R[Push to NuGet.org]
+        L["Release Please / Published Release"] --> M["Verify Mutation Gate (scripts/verify-mutation-gate.js)"]
+        M -->|"Evidence Valid & Fresh <= 7d & No src Drift"| N["Reuse main Result (needs_stryker=false)"]
+        M -->|"Expired > 7d, src Drift, or Missing"| O["Run Stryker Conditionally (needs_stryker=true)"]
+        N --> P["Pack Packages -c Release"]
+        O -->|"Score >= 95%"| P
+        O -->|"Score < 95%"| Q["Release Blocked"]
+        P --> R["Push to NuGet.org"]
     end
 ```
 
@@ -47,13 +47,17 @@ Build and packaging rules are centrally declared in `Directory.Build.props`:
 ```xml
 <Project>
   <PropertyGroup>
-    <TargetFrameworks>net8.0;net9.0;net10.0</TargetFrameworks>
-    <LangVersion>latest</LangVersion>
+    <TargetFramework Condition="'$(TargetFramework)' == ''">net10.0</TargetFramework>
+    <LangVersion>14.0</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <WarningLevel>5</WarningLevel>
-    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <AnalysisLevel>10.0-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <NuGetAuditLevel>low</NuGetAuditLevel>
     <GenerateDocumentationFile Condition="!$(MSBuildProjectDirectory.Contains('tests')) and !$(MSBuildProjectDirectory.Contains('benchmarks')) and !$(MSBuildProjectDirectory.Contains('samples'))">true</GenerateDocumentationFile>
 
     <!-- Native AOT & Trimming Mandate -->
@@ -83,8 +87,8 @@ The repository defines 10 specialized GitHub Actions workflows:
 | Workflow | File | Trigger | Purpose / Key Jobs |
 |---|---|---|---|
 | **Continuous Integration** | `.github/workflows/ci.yml` | `push`, `pull_request` (`main`, `develop`) | Fast PR entry point calling compliance, build-test, and AOT smoke test. **Stryker is omitted** to preserve fast PR turnaround. |
-| **Build & Test** | `.github/workflows/dotnet-build-test.yml` | `workflow_call`, `workflow_dispatch` | Restores, builds Release, executes tests on .NET 8, 9, 10, collects Cobertura coverage, and uploads to Codecov. |
-| **Native AOT Smoke Test** | `.github/workflows/aot-smoke-test.yml` | `workflow_call`, `workflow_dispatch` | Publishes `EricksonLopez.Transaction.AotSmokeTest` as self-contained Linux-x64 binary and runs all 36 AOT tests. |
+| **Build & Test** | `.github/workflows/dotnet-build-test.yml` | `workflow_call`, `workflow_dispatch` | Restores, builds Release, executes tests on .NET 10 LTS, collects Cobertura coverage, and uploads to Codecov. |
+| **Native AOT Smoke Test** | `.github/workflows/aot-smoke-test.yml` | `workflow_call`, `push` (`main`, `develop`), `pull_request` (`main`, `develop`), `workflow_dispatch` | Publishes `EricksonLopez.Transaction.AotSmokeTest` as self-contained Linux-x64 binary and runs all 49 AOT assertions. |
 | **Mutation Testing** | `.github/workflows/mutation-testing.yml` | `push` (`main`), Weekly Monday cron (`0 4 * * 1`), `workflow_dispatch`, `workflow_call` | Runs Stryker.NET across 15-package matrix, records scores, aggregates quality gate, and posts `mutation-testing/stryker` commit status. |
 | **Publish Packages** | `.github/workflows/publish.yml` | `push` (tags `v*.*.*`), `workflow_dispatch` | Validates mutation gate for target commit SHA via `scripts/verify-mutation-gate.js` with conditional Stryker execution, signs with Strong Name, generates Sigstore provenance attestation, and publishes to NuGet via OIDC. |
 | **Repository Compliance** | `.github/workflows/repo-compliance.yml` | `workflow_call`, `pull_request`, `workflow_dispatch` | Runs `scripts/verify-compliance.ps1` enforcing architectural and governance rules. |
@@ -104,7 +108,7 @@ The repository defines 10 specialized GitHub Actions workflows:
 | `SONAR_TOKEN` | `ci.yml`, `dotnet-build-test.yml` | SonarCloud token for static code analysis and quality gate reporting. |
 | `GITHUB_TOKEN` | `dotnet-build-test.yml`, `mutation-testing.yml`, `release-please.yml` | GitHub authentication token for status check reporting, PR releases, and workflow automation. |
 
-> **Supply Chain Note**: NuGet package publishing does NOT use static API key secrets. Publishing is authenticated via **NuGet Trusted Publishing (OIDC)** using `NuGet/login@v1` with GitHub Actions identity tokens, combined with **Sigstore Provenance Attestation** (`actions/attest-build-provenance@v2.2.3`).
+> **Supply Chain Note**: NuGet package publishing does NOT use static API key secrets. Publishing is authenticated via **NuGet Trusted Publishing (OIDC)** using `NuGet/login@v1.2.0` with GitHub Actions identity tokens, combined with **Sigstore Provenance Attestation** (`actions/attest-build-provenance@v2.4.0`).
 
 ---
 
@@ -114,12 +118,12 @@ The repository defines 10 specialized GitHub Actions workflows:
 |---|---|---|---|
 | **Compilation Safety** | Roslyn Compiler | `0 Warnings, 0 Errors` | `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>` |
 | **XML Documentation** | Roslyn XML Generator | `100% Coverage` | `CS1591` treated as error across all production packages |
-| **Native AOT & Trimming** | IL Trim Analyzers | `0 Trimming Warnings` | `<EnableTrimAnalyzer>true</EnableTrimAnalyzer>` + `AotSmokeTest` (36/36 passing) |
-| **Architectural Boundaries** | `NetArchTest.Rules` | `100% Passing` | Enforces layer boundaries and pure abstraction segregation |
+| **Native AOT & Trimming** | IL Trim Analyzers | `0 Trimming Warnings` | `<EnableTrimAnalyzer>true</EnableTrimAnalyzer>` + `AotSmokeTest` (49/49 passing) |
+| **Architectural Boundaries** | BCL `System.Reflection` | `100% Passing` | Enforces layer boundaries and pure abstraction segregation |
 | **Mutation Testing** | Stryker.NET | `>= 95% Mutation Score` | Matrix configuration with break threshold at 95% (`mutation-testing/stryker`) |
 | **Release Mutation Gate** | `scripts/verify-mutation-gate.js` | `>= 95% Mutation Score` | Verifies target commit SHA passed mutation testing or triggers conditional execution |
 | **Compliance Auditor** | `scripts/verify-compliance.ps1` | `0 Violations` | Checks kebab-case docs, single-type files, copyright headers, and zero `[Obsolete]` |
-| **Executable Reference** | Official Showcase | `11/11 Levels Passing` | Verified via `--all` batch execution |
+| **Executable Reference** | Official Showcase | `12/12 Levels Passing` | Verified via `--all` batch execution (Levels 00 to 11) |
 
 ---
 
@@ -130,7 +134,7 @@ The repository defines 10 specialized GitHub Actions workflows:
 1. **Non-Blocking PRs**: Pull Requests execute fast unit tests and coverage analysis, never running full Stryker suites.
 2. **Asynchronous `main` Gate**: Pushes to `main` trigger `mutation-testing.yml`. If a new commit arrives on `main`, `concurrency` cancels the superseded run to conserve compute.
 3. **Execution Depth Selection**: `workflow_dispatch` and `workflow_call` allow triggering with configurable depth profiles (`Standard`, `Basic`, `Advanced`) and optional single-package filters.
-4. **Timeout Configuration**: Configured with `timeout-minutes: 180` per matrix job, accommodating comprehensive multi-target mutation runs exceeding 60 minutes without false-positive cancellations.
+4. **Timeout Configuration**: Configured with `timeout-minutes: 180` per matrix job, accommodating comprehensive .NET 10 mutation runs exceeding 60 minutes without false-positive cancellations.
 5. **Conditional Pre-Release Validation**: `publish.yml` queries the GitHub Commit Status API for `mutation-testing/stryker`.
    - If valid, fresh (≤ 7 days TTL), and zero `src/` drift: reuses existing evidence (`needs_stryker=false`).
    - If missing, expired (> 7 days), or code drift in `src/`: executes Stryker conditionally (`needs_stryker=true`).

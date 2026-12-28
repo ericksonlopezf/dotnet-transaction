@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 namespace EricksonLopez.Transaction;
 
 /// <summary>
-/// Represents an explicit handle to an active database transaction lifecycle.
+/// Defines an explicit handle to an active database transaction lifecycle.
 /// </summary>
 /// <remarks>
 /// Consumers should always manage instances of this interface within an <see langword="await using"/> block.

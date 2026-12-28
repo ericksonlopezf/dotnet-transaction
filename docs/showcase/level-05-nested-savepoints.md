@@ -1,12 +1,12 @@
 # Level 05: Nested Transactions, Savepoints & All NestedTransactionBehavior Modes
 
-> **Level:** 05 | **Category:** Advanced | **Executable Reference:** [`Level5_Processing.cs`](file:///d:/DevData/ericksonlopez.dev/dotnet-transaction/samples/Showcase/Levels/Level5_Processing.cs)
+> **Level:** 05 | **Category:** Advanced | **Executable Reference:** [`Level5_Processing.cs`](../../samples/Showcase/Levels/Level5_Processing.cs)
 
 ---
 
 ## 1. Hierarchical Savepoint Isolation (`NestedTransactionBehavior.UseSavepoint`)
 
-When an operation is executed within an active transaction and `NestedTransactionBehavior.UseSavepoint` is configured (the **default**), `TransactionManager` creates an isolated [`ISavepoint`](file:///d:/DevData/ericksonlopez.dev/dotnet-transaction/src/EricksonLopez.Transaction.Abstractions/ISavepoint.cs).
+When an operation is executed within an active transaction and `NestedTransactionBehavior.UseSavepoint` is configured (the **default**), `TransactionManager` creates an isolated [`ISavepoint`](../../src/EricksonLopez.Transaction.Abstractions/ISavepoint.cs).
 
 If the inner operation throws an error:
 - Only the **inner savepoint** is rolled back (`ROLLBACK TO SAVEPOINT`).
@@ -14,13 +14,13 @@ If the inner operation throws an error:
 
 ```mermaid
 flowchart TD
-    Start[Outer Scope: Begin Transaction] --> BatchHeader[Insert Batch Header]
-    BatchHeader --> Loop[Process Batch Items]
-    Loop --> Item1[Item 1: UseSavepoint] --> OK1[Success: Commit Savepoint]
-    Loop --> Item2[Item 2: UseSavepoint] --> Err2[Error: Rollback Savepoint]
-    Err2 --> Recover[Catch Error: Record Item Failure in Audit Log]
-    Loop --> Item3[Item 3: UseSavepoint] --> OK3[Success: Commit Savepoint]
-    OK1 --> FinalCommit[Outer Commit: Valid Items & Error Logs Saved]
+    Start["Outer Scope: Begin Transaction"] --> BatchHeader["Insert Batch Header"]
+    BatchHeader --> Loop["Process Batch Items"]
+    Loop --> Item1["Item 1: UseSavepoint"] --> OK1["Success: Commit Savepoint"]
+    Loop --> Item2["Item 2: UseSavepoint"] --> Err2["Error: Rollback Savepoint"]
+    Err2 --> Recover["Catch Error: Record Item Failure in Audit Log"]
+    Loop --> Item3["Item 3: UseSavepoint"] --> OK3["Success: Commit Savepoint"]
+    OK1 --> FinalCommit["Outer Commit: Valid Items & Error Logs Saved"]
     Recover --> FinalCommit
     OK3 --> FinalCommit
 ```
@@ -153,7 +153,7 @@ await txManager.ExecuteAsync(async outerCtx =>
 
 ## 7. Ambient Context Propagation (`AsyncLocal`)
 
-[`ITransactionManager.CurrentContext`](file:///d:/DevData/ericksonlopez.dev/dotnet-transaction/src/EricksonLopez.Transaction.Abstractions/ITransactionManager.cs) provides ambient access to the active transaction across asynchronous call stacks:
+[`ITransactionManager.CurrentContext`](../../src/EricksonLopez.Transaction.Abstractions/ITransactionManager.cs) provides ambient access to the active transaction across asynchronous call stacks:
 
 ```csharp
 await txManager.ExecuteAsync(async context =>

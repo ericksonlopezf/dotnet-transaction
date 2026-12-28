@@ -12,7 +12,7 @@ Relational database engines exhibit substantial syntax differences for transacti
 - **SQL Server**: Uses `SAVE TRANSACTION name` and `ROLLBACK TRANSACTION name`, without an explicit release command (savepoints are automatically released on commit).
 - **MySQL / MariaDB**: Supports InnoDB savepoints (`SAVEPOINT name`, `ROLLBACK TO SAVEPOINT name`, `RELEASE SAVEPOINT name`) and session read-only directives.
 - **Oracle**: Supports `SAVEPOINT name` and `ROLLBACK TO SAVEPOINT name`, with no explicit release syntax.
-- **SQLite**: In WAL mode, supports `SAVEPOINT name`, `ROLLBACK TO name`, and `RELEASE name`.
+- **SQLite**: In WAL mode, supports `SAVEPOINT name`, `ROLLBACK TO SAVEPOINT name`, and `RELEASE SAVEPOINT name`. (`SqliteDialect.ApplyReadOnlyModeAsync` is currently a no-op returning `Task.CompletedTask`; configure SQLite read-only mode on the connection string.)
 
 Hardcoding these SQL dialect variations inside the core `TransactionManager` or `Savepoint` scope classes couples the core engine to specific SQL syntax and prevents consumers from extending the framework to custom or untested database drivers.
 

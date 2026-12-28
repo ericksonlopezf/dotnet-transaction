@@ -38,29 +38,44 @@ internal sealed class TransactionStateMachine
 
     public void TransitionToRolledBack()
     {
-        int current = Volatile.Read(ref _state);
-        if (current == (int)TransactionState.RolledBack || current == (int)TransactionState.Disposed)
+        while (true)
         {
-            return;
-        }
+            int current = Volatile.Read(ref _state);
+            if (current == (int)TransactionState.RolledBack || current == (int)TransactionState.Disposed)
+            {
+                return;
+            }
 
-        if (current == (int)TransactionState.Committed)
-        {
-            throw new TransactionStateException(TransactionState.Committed, "Rollback");
-        }
+            if (current == (int)TransactionState.Committed)
+            {
+                throw new TransactionStateException(TransactionState.Committed, "Rollback");
+            }
 
-        Interlocked.CompareExchange(ref _state, (int)TransactionState.RolledBack, current);
+            if (Interlocked.CompareExchange(ref _state, (int)TransactionState.RolledBack, current) == current)
+            {
+                return;
+            }
+        }
     }
 
     public void TransitionToFailed()
     {
-        int current = Volatile.Read(ref _state);
-        if (current == (int)TransactionState.Committed || current == (int)TransactionState.Failed || current == (int)TransactionState.RolledBack || current == (int)TransactionState.Disposed)
+        while (true)
         {
-            return;
-        }
+            int current = Volatile.Read(ref _state);
+            if (current == (int)TransactionState.Committed ||
+                current == (int)TransactionState.Failed ||
+                current == (int)TransactionState.RolledBack ||
+                current == (int)TransactionState.Disposed)
+            {
+                return;
+            }
 
-        Interlocked.CompareExchange(ref _state, (int)TransactionState.Failed, current);
+            if (Interlocked.CompareExchange(ref _state, (int)TransactionState.Failed, current) == current)
+            {
+                return;
+            }
+        }
     }
 
     public void TransitionToDisposed()

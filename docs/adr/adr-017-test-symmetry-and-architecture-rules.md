@@ -22,7 +22,7 @@ We establish a 1:1 symmetric test topology:
 9. `src/EricksonLopez.Transaction.Sqlite` $\leftrightarrow$ `tests/EricksonLopez.Transaction.Sqlite.Tests`
 10. `src/EricksonLopez.Transaction.Result` $\leftrightarrow$ `tests/EricksonLopez.Transaction.Result.Tests`
 11. `src/EricksonLopez.Transaction.Testing` $\leftrightarrow$ `tests/EricksonLopez.Transaction.Testing.Tests`
-12. `tests/EricksonLopez.Transaction.ArchitectureTests` (NetArchTest rules enforcing layer boundaries)
+12. `tests/EricksonLopez.Transaction.ArchitectureTests` (Zero-dependency BCL `System.Reflection` rules enforcing layer boundaries)
 13. `tests/EricksonLopez.Transaction.IntegrationTests` (End-to-end multi-layered transactional workflows)
 
 ## Consequences

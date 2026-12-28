@@ -33,7 +33,7 @@ We introduce `EricksonLopez.Transaction.Resilience` containing targeted Polly po
 
 ### Positive
 - Prevents naive transient retries of ambiguous commits that cause duplicate side-effects.
-- Seamlessly integrates with the modern Polly v8 resilience ecosystem.
+- Integrates directly with the Polly v8 resilience pipeline.
 - Zero coupling in `EricksonLopez.Transaction` core to Polly abstractions.
 
 ### Negative

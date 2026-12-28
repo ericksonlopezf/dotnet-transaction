@@ -5,15 +5,12 @@ using System.Threading;
 using System.Threading.Tasks;
 using Dapper;
 using EricksonLopez.Transaction.Dapper;
+using EricksonLopez.Transaction.Showcase.Support;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace EricksonLopez.Transaction.Showcase.Levels;
 
-/// <summary>
-/// Level 10: Enterprise Architecture: Dual-Write Outbox &amp; Idempotency.
-/// Demonstrates solving the distributed dual-write problem via Transactional Outbox and Idempotency key protection.
-/// </summary>
 public sealed class Level10_EnterpriseArchitecture : ILevel
 {
     public int LevelNumber => 10;
@@ -22,7 +19,6 @@ public sealed class Level10_EnterpriseArchitecture : ILevel
     public string Category => "Architecture";
 
     public sealed record OutboxMessage(string Id, string EventType, string Payload, string Status, DateTime CreatedAtUtc);
-    public sealed record OrderPlacedEvent(string OrderId, string CustomerId, decimal Amount, DateTime TimestampUtc);
 
     public async Task RunAsync(IServiceProvider serviceProvider, CancellationToken cancellationToken = default)
     {
@@ -97,7 +93,7 @@ Persist business state AND outbox event record within the SAME DbTransaction bou
 
             Console.WriteLine("  -> [Step 3] Storing Domain Event in Transactional Outbox...");
             var evt = new OrderPlacedEvent(orderId, customerId, orderAmount, DateTime.UtcNow);
-            string serializedPayload = JsonSerializer.Serialize(evt);
+            string serializedPayload = JsonSerializer.Serialize(evt, ShowcaseJsonContext.Default.OrderPlacedEvent);
 
             await context.ExecuteAsync("""
                 INSERT INTO outbox_messages (id, event_type, payload, status, created_at_utc)

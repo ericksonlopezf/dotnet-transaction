@@ -291,9 +291,20 @@ public sealed class TransactionDapperExtensionsTests
         var cmd3 = ctxNoCancel.AsCommand("SELECT 1;", cancellationToken: callerCts.Token);
         cmd3.CancellationToken.Should().Be(callerCts.Token);
 
-        // 4. both can be canceled
+        // 4. both can be canceled -> linked token responds to context cancellation
         var cmd4 = ctxWithCancel.AsCommand("SELECT 1;", cancellationToken: callerCts.Token);
-        cmd4.CancellationToken.Should().Be(callerCts.Token);
+        cmd4.CancellationToken.CanBeCanceled.Should().BeTrue();
+        cmd4.CancellationToken.IsCancellationRequested.Should().BeFalse();
+        ctxCts.Cancel();
+        cmd4.CancellationToken.IsCancellationRequested.Should().BeTrue();
+
+        // 5. both can be canceled -> linked token responds to caller cancellation
+        using var ctxCts2 = new CancellationTokenSource();
+        var ctxWithCancel2 = new TestDapperContext { CancellationToken = ctxCts2.Token };
+        var cmd5 = ctxWithCancel2.AsCommand("SELECT 1;", cancellationToken: callerCts.Token);
+        cmd5.CancellationToken.IsCancellationRequested.Should().BeFalse();
+        callerCts.Cancel();
+        cmd5.CancellationToken.IsCancellationRequested.Should().BeTrue();
     }
 
     [Fact]
@@ -405,5 +416,38 @@ public sealed class TransactionDapperExtensionsTests
         cts4.Should().NotBeNull();
         t4.Should().Be(cts4!.Token);
         cts4.Dispose();
+    }
+
+    [Fact]
+    public async Task QueryMultipleAndExecuteReader_WhenBothTokensCancelable_ShouldHonorContextCancellationAndValidateArguments()
+    {
+        await using var fakeConn = new SqliteConnection("Data Source=:memory:");
+        await fakeConn.OpenAsync();
+
+        ITransactionContext nullCtx = null!;
+        Func<Task> nullGridAct = () => nullCtx.QueryMultipleAsync("SELECT 1;");
+        Func<Task> nullReaderAct = () => nullCtx.ExecuteReaderAsync("SELECT 1;");
+        await nullGridAct.Should().ThrowAsync<ArgumentNullException>().WithParameterName("context");
+        await nullReaderAct.Should().ThrowAsync<ArgumentNullException>().WithParameterName("context");
+
+        using var canceledCtxCts = new CancellationTokenSource();
+        canceledCtxCts.Cancel();
+        using var activeCallerCts = new CancellationTokenSource();
+
+        var ctx = new TestDapperContext
+        {
+            Connection = fakeConn,
+            CancellationToken = canceledCtxCts.Token
+        };
+
+        Func<Task> emptyGridAct = () => ctx.QueryMultipleAsync("   ");
+        Func<Task> emptyReaderAct = () => ctx.ExecuteReaderAsync("   ");
+        await emptyGridAct.Should().ThrowAsync<ArgumentException>();
+        await emptyReaderAct.Should().ThrowAsync<ArgumentException>();
+
+        Func<Task> gridCancelAct = () => ctx.QueryMultipleAsync("SELECT 1;", cancellationToken: activeCallerCts.Token);
+        Func<Task> readerCancelAct = () => ctx.ExecuteReaderAsync("SELECT 1;", cancellationToken: activeCallerCts.Token);
+        await gridCancelAct.Should().ThrowAsync<OperationCanceledException>();
+        await readerCancelAct.Should().ThrowAsync<OperationCanceledException>();
     }
 }

@@ -1,20 +1,17 @@
 // Copyright © Erickson Lopez. MIT License.
 using System;
 using System.Data.Common;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Dapper;
 using EricksonLopez.Transaction.Dapper;
+using EricksonLopez.Transaction.Showcase.Support;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace EricksonLopez.Transaction.Showcase.Levels;
 
-/// <summary>
-/// Level 02: Complete Configuration &amp; TransactionOptions.
-/// Demonstrates the full configuration matrix of TransactionOptions, Isolation Levels, Timeouts, Read-Only modes,
-/// and all four AddTransaction DI registration overloads.
-/// </summary>
 public sealed class Level2_Configuration : ILevel
 {
     public int LevelNumber => 2;
@@ -43,7 +40,7 @@ public sealed class Level2_Configuration : ILevel
             INSERT INTO products VALUES ('p1', 'Enterprise Server', 10, 4999.99);
             """);
 
-        // ─── 1. AddTransaction Overloads ────────────────────────────────────────────
+        // 1. AddTransaction Overloads
 
         Console.WriteLine("[1] DI Registration — All AddTransaction Overloads:\n");
 
@@ -84,15 +81,17 @@ public sealed class Level2_Configuration : ILevel
         // Use provider1 for the rest of this level
         ITransactionManager transactionManager = txManager1;
 
-        // ─── 2. TransactionOptions presets & builder properties ─────────────────────
+        // 2. TransactionOptions presets & builder properties
 
         Console.WriteLine("[2] Inspecting TransactionOptions presets & builder helpers:");
         Console.WriteLine($"  • TransactionOptions.Default      -> Isolation: {TransactionOptions.Default.IsolationLevel}, Nested: {TransactionOptions.Default.NestedBehavior}, ReadOnly: {TransactionOptions.Default.ReadOnly}");
         Console.WriteLine($"  • TransactionOptions.Serializable -> Isolation: {TransactionOptions.Serializable.IsolationLevel}");
         Console.WriteLine($"  • TransactionOptions.ReadOnlyMode -> ReadOnly: {TransactionOptions.ReadOnlyMode.ReadOnly}");
+        Console.WriteLine($"  • TransactionOptions.Deferred     -> DeferAcquisition: {TransactionOptions.Deferred.DeferAcquisition}");
+        Console.WriteLine($"  • TransactionOptions.Autonomous   -> Nested: {TransactionOptions.Autonomous.NestedBehavior}, OwnsConnection: {TransactionOptions.Autonomous.OwnsConnection}, DeferAcquisition: {TransactionOptions.Autonomous.DeferAcquisition}");
         Console.WriteLine($"  • TransactionOptions.WithTimeout  -> Timeout: {TransactionOptions.WithTimeout(TimeSpan.FromSeconds(15)).Timeout?.TotalSeconds}s\n");
 
-        // ─── 3. Custom TransactionOptions (all properties set explicitly) ────────────
+        // 3. Custom TransactionOptions (all properties set explicitly)
 
         var customOptions = new TransactionOptions
         {
@@ -101,8 +100,23 @@ public sealed class Level2_Configuration : ILevel
             ReadOnly = false,
             NestedBehavior = NestedTransactionBehavior.UseSavepoint,
             TransactionName = "OrderProcessingPipeline",
-            SanitizeTelemetryMetadata = true
+            SanitizeTelemetryMetadata = true,
+            OwnsConnection = true,
+            DeferAcquisition = false,
+            CommitOnFailure = false
         };
+
+        var snapshot = new TransactionOptionsSnapshot(
+            customOptions.IsolationLevel.ToString(),
+            customOptions.NestedBehavior.ToString(),
+            customOptions.ReadOnly,
+            customOptions.DeferAcquisition,
+            customOptions.OwnsConnection,
+            customOptions.CommitOnFailure,
+            customOptions.SanitizeTelemetryMetadata,
+            customOptions.Timeout?.TotalMilliseconds);
+        string aotJson = JsonSerializer.Serialize(snapshot, ShowcaseJsonContext.Default.TransactionOptionsSnapshot);
+        Console.WriteLine($"  • AOT JsonSerializerContext snapshot: {aotJson}\n");
 
         Console.WriteLine("[3] Executing with Custom TransactionOptions (Serializable + Named):");
         await transactionManager.ExecuteAsync(async context =>
@@ -118,7 +132,7 @@ public sealed class Level2_Configuration : ILevel
             Console.WriteLine($"  -> Deducted stock (Rows affected: {updated})");
         }, customOptions, cancellationToken);
 
-        // ─── 4. ReadOnly execution ────────────────────────────────────────────────────
+        // 4. ReadOnly execution
 
         Console.WriteLine("\n[4] Executing with Read-Only Mode (Querying current catalog):");
         int currentStock = await transactionManager.ExecuteAsync(async context =>
@@ -130,7 +144,7 @@ public sealed class Level2_Configuration : ILevel
 
         Console.WriteLine($"  -> Current stock read: {currentStock} (Expected: 9)");
 
-        // ─── 5. Isolation Level Anomaly Prevention Matrix (complete) ────────────────
+        // 5. Isolation Level Anomaly Prevention Matrix (complete)
 
         Console.WriteLine("\n[5] Complete Isolation Level Enum Values & Anomaly Prevention Matrix:");
         Console.WriteLine("┌──────────────────┬────────────┬─────────────────────┬──────────────┬────────────────────────┐");

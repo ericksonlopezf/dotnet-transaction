@@ -24,10 +24,10 @@ We **systematically reject** the following ergonomic proposals:
 **Proposed**: `context.Execute(...)`, `context.Query<T>(...)`, etc.
 
 **Rejection Rationale**:
-- `EricksonLopez.Transaction` targets .NET 8+ async-first. Synchronous I/O is an explicit regression.
+- `EricksonLopez.Transaction` targets .NET 10 LTS (`net10.0`) async-first. Synchronous I/O is an explicit regression.
 - No synchronous ADO.NET method is able to fully honor `CancellationToken` semantics.
 - Mixing sync overloads invites thread pool starvation patterns in ASP.NET Core server applications.
-- All adopters are expected to be on .NET 8+ with `async`/`await` throughout.
+- All adopters are expected to be on .NET 10 LTS with `async`/`await` throughout.
 
 ### 3. Health Checks Built-In
 **Proposed**: Implementing `IHealthCheck` or connection heartbeat inside the library.

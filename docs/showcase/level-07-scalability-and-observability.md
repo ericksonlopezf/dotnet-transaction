@@ -1,6 +1,6 @@
 # Level 07: Scalability, Concurrency & OpenTelemetry Observability
 
-> **Level:** 07 | **Category:** Enterprise | **Executable Reference:** [`Level7_Scalability.cs`](file:///d:/DevData/ericksonlopez.dev/dotnet-transaction/samples/Showcase/Levels/Level7_Scalability.cs)
+> **Level:** 07 | **Category:** Enterprise | **Executable Reference:** [`Level7_Scalability.cs`](../../samples/Showcase/Levels/Level7_Scalability.cs)
 
 ---
 
@@ -37,7 +37,7 @@ await Task.WhenAll(tasks);
 
 ## 2. Built-in OpenTelemetry Diagnostic Instruments
 
-The [`TransactionDiagnostics`](file:///d:/DevData/ericksonlopez.dev/dotnet-transaction/src/EricksonLopez.Transaction/Diagnostics/TransactionDiagnostics.cs) class provides first-class distributed tracing and metrics:
+The [`TransactionDiagnostics`](../../src/EricksonLopez.Transaction/Diagnostics/TransactionDiagnostics.cs) class provides first-class distributed tracing and metrics:
 - **ActivitySource**: `"EricksonLopez.Transaction"` (v2.0.0)
 - **Meter**: `"EricksonLopez.Transaction"` (v2.0.0)
 

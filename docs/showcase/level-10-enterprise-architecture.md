@@ -1,6 +1,6 @@
 # Level 10: Enterprise Architecture: Dual-Write Outbox & Idempotency
 
-> **Level:** 10 | **Category:** Architecture | **Executable Reference:** [`Level10_EnterpriseArchitecture.cs`](file:///d:/DevData/ericksonlopez.dev/dotnet-transaction/samples/Showcase/Levels/Level10_EnterpriseArchitecture.cs)
+> **Level:** 10 | **Category:** Architecture | **Executable Reference:** [`Level10_EnterpriseArchitecture.cs`](../../samples/Showcase/Levels/Level10_EnterpriseArchitecture.cs)
 
 ---
 
@@ -13,16 +13,16 @@ In distributed microservices, persisting business state to a relational database
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Client as API Consumer
-    participant Svc as Application Service
-    participant DB as Relational Database
-    participant Broker as Message Broker (RabbitMQ/Kafka)
+    actor Client as "API Consumer"
+    participant Svc as "Application Service"
+    participant DB as "Relational Database"
+    participant Broker as "Message Broker (RabbitMQ/Kafka)"
 
-    Client->>Svc: PlaceOrder(orderId)
-    Svc->>DB: INSERT INTO orders
-    Note over Svc,DB: Transaction Committed
-    Svc--xBroker: Network Drop! (Publish Failed)
-    Note over DB,Broker: Split-Brain: Order saved, but event never published!
+    Client->>Svc: "PlaceOrder(orderId)"
+    Svc->>DB: "INSERT INTO orders"
+    Note over Svc,DB: "Transaction Committed"
+    Svc--xBroker: "Network Drop! (Publish Failed)"
+    Note over DB,Broker: "Split-Brain: Order saved, but event never published!"
 ```
 
 ---
@@ -34,22 +34,22 @@ By storing both the business entity mutation AND the domain event record in the 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Client as API Consumer
-    participant TM as TransactionManager
-    participant DB as Relational Database (Orders + Outbox + Idempotency)
-    participant Worker as Background Outbox Publisher
-    participant Broker as Message Broker
+    actor Client as "API Consumer"
+    participant TM as "TransactionManager"
+    participant DB as "Relational Database (Orders + Outbox + Idempotency)"
+    participant Worker as "Background Outbox Publisher"
+    participant Broker as "Message Broker"
 
-    Client->>TM: ExecuteAsync()
-    TM->>DB: 1. INSERT INTO idempotency_keys
-    TM->>DB: 2. INSERT INTO orders
-    TM->>DB: 3. INSERT INTO outbox_messages (Status='Pending')
-    TM->>DB: CommitAsync()
-    Note over DB: All 3 mutations committed atomically!
-    
-    Worker->>DB: Poll Pending Messages
-    Worker->>Broker: Publish to Topic
-    Worker->>DB: Mark Status='Published'
+    Client->>TM: "ExecuteAsync()"
+    TM->>DB: "1. INSERT INTO idempotency_keys"
+    TM->>DB: "2. INSERT INTO orders"
+    TM->>DB: "3. INSERT INTO outbox_messages (Status='Pending')"
+    TM->>DB: "CommitAsync()"
+    Note over DB: "All 3 mutations committed atomically!"
+
+    Worker->>DB: "Poll Pending Messages"
+    Worker->>Broker: "Publish to Topic"
+    Worker->>DB: "Mark Status='Published'"
 ```
 
 ---
@@ -76,9 +76,9 @@ await txManager.ExecuteAsync(async context =>
         new { orderId, customerId, orderAmount },
         cancellationToken: context.CancellationToken);
 
-    // Step 3: Persist Domain Event in Transactional Outbox table
+    // Step 3: Persist Domain Event in Transactional Outbox table (Native AOT JsonSerializerContext)
     var domainEvent = new OrderPlacedEvent(orderId, customerId, orderAmount, DateTime.UtcNow);
-    string payload = JsonSerializer.Serialize(domainEvent);
+    string payload = JsonSerializer.Serialize(domainEvent, ShowcaseJsonContext.Default.OrderPlacedEvent);
 
     await context.ExecuteAsync("""
         INSERT INTO outbox_messages (id, event_type, payload, status, created_at_utc)

@@ -1,5 +1,6 @@
 // Copyright © Erickson Lopez. MIT License.
 using System;
+using EricksonLopez.Transaction.Exceptions;
 using Npgsql;
 
 namespace EricksonLopez.Transaction.PostgreSql;
@@ -17,6 +18,12 @@ public static class PostgreSqlErrorClassifier
 
     /// <summary>Specifies PostgreSQL SQLSTATE 25P02 (current transaction is aborted, commands ignored until end of transaction block).</summary>
     public const string InFailedSqlTransactionSqlState = "25P02";
+
+    /// <summary>Specifies PostgreSQL SQLSTATE 55P03 (lock not available or lock timeout expired).</summary>
+    public const string LockNotAvailableSqlState = "55P03";
+
+    /// <summary>Specifies PostgreSQL SQLSTATE 53300 (too many connections).</summary>
+    public const string TooManyConnectionsSqlState = "53300";
 
     /// <summary>Specifies PostgreSQL SQLSTATE 57014 (query was canceled by client or statement timeout).</summary>
     public const string QueryCanceledSqlState = "57014";
@@ -81,29 +88,38 @@ public static class PostgreSqlErrorClassifier
     /// <summary>
     /// Determines whether the specified exception represents a transient failure suitable for retry.
     /// </summary>
+    /// <remarks>
+    /// Never classifies <see cref="TransactionCommitException"/> with <see cref="TransactionCommitException.IsAmbiguous"/> == <see langword="true"/>
+    /// or <see cref="TransactionPostCommitException"/> as transient, preventing blind retries after a commit was already dispatched.
+    /// </remarks>
     /// <param name="exception">The exception to inspect, or <see langword="null"/>.</param>
     /// <returns><see langword="true"/> if the exception represents a transient failure; otherwise, <see langword="false"/>.</returns>
     public static bool IsTransient(Exception? exception)
     {
-        if (exception is null)
+        if (exception is null || IsNonRetriableTransactionOutcome(exception))
         {
             return false;
         }
 
-        if (IsSerializationFailure(exception) || IsDeadlock(exception))
-        {
-            return true;
-        }
+        return IsTransientCore(exception);
+    }
 
+    private static bool IsTransientCore(Exception exception)
+    {
         if (exception is PostgresException pgEx)
         {
             return pgEx.SqlState switch
             {
+                SerializationFailureSqlState => true,
+                DeadlockDetectedSqlState => true,
                 ConnectionFailureSqlState => true,
                 AdminShutdownSqlState => true,
                 CrashShutdownSqlState => true,
                 CannotConnectNowSqlState => true,
-                _ => false
+                LockNotAvailableSqlState => true,
+                TooManyConnectionsSqlState => true,
+                string state when state.StartsWith("08", StringComparison.Ordinal) => true,
+                _ => pgEx.IsTransient
             };
         }
 
@@ -117,6 +133,33 @@ public static class PostgreSqlErrorClassifier
             return true;
         }
 
-        return exception.InnerException is not null && IsTransient(exception.InnerException);
+        return exception.InnerException is not null && IsTransientCore(exception.InnerException);
+    }
+
+    private static bool IsNonRetriableTransactionOutcome(Exception? exception)
+    {
+        while (exception is not null)
+        {
+            if (exception is TransactionCommitException { IsAmbiguous: true } ||
+                exception is TransactionPostCommitException)
+            {
+                return true;
+            }
+
+            if (exception is AggregateException aggregate)
+            {
+                foreach (Exception inner in aggregate.InnerExceptions)
+                {
+                    if (IsNonRetriableTransactionOutcome(inner))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            exception = exception.InnerException;
+        }
+
+        return false;
     }
 }

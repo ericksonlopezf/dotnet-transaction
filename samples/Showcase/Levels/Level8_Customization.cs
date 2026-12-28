@@ -12,16 +12,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace EricksonLopez.Transaction.Showcase.Levels;
 
-/// <summary>
-/// Level 08: Extensibility, Custom Enlistments &amp; In-Memory Test Doubles.
-/// Demonstrates custom connection factories (both async and sync overloads), all ITransactionEnlistment
-/// lifecycle hooks, and comprehensive unit testing with FakeTransactionManager, FakeTransaction,
-/// and FakeTransactionContext public API.
-/// <para>
-/// IMPORTANT — OnExceptionAsync semantics: This hook fires when CommitAsync or RollbackAsync ITSELF throws,
-/// NOT when user operation code throws. User exceptions cause AfterRollbackAsync (auto-rollback via DisposeAsync).
-/// </para>
-/// </summary>
 public sealed class Level8_Customization : ILevel
 {
     public int LevelNumber => 8;
@@ -37,7 +27,7 @@ public sealed class Level8_Customization : ILevel
         Console.WriteLine("================================================================================");
         Console.ResetColor();
 
-        // ─── 1. DelegateDbConnectionFactory — Async Constructor Overload ─────────
+        // 1. DelegateDbConnectionFactory — Async Constructor Overload
 
         Console.WriteLine("[1] DelegateDbConnectionFactory — Async Constructor (Func<CancellationToken, ValueTask<DbConnection>>):\n");
 
@@ -53,7 +43,7 @@ public sealed class Level8_Customization : ILevel
         await openedConn.ExecuteAsync("CREATE TABLE IF NOT EXISTS audit_logs (id TEXT PRIMARY KEY, message TEXT NOT NULL);");
         Console.WriteLine("  -> async DelegateDbConnectionFactory.CreateConnectionAsync() returned open DbConnection OK.");
 
-        // ─── 2. DelegateDbConnectionFactory — Sync Constructor Overload ──────────
+        // 2. DelegateDbConnectionFactory — Sync Constructor Overload
 
         Console.WriteLine("\n[2] DelegateDbConnectionFactory — Sync Constructor (Func<DbConnection>):\n");
 
@@ -70,7 +60,7 @@ public sealed class Level8_Customization : ILevel
         Console.WriteLine($"  -> syncFactory.CreateConnectionAsync() returned: {syncConnOpened.GetType().Name} (State: {syncConnOpened.State})\n");
         syncConnOpened.Dispose();
 
-        // ─── 3. ITransactionEnlistment — All 4 Lifecycle Hooks ──────────────────
+        // 3. ITransactionEnlistment — All 4 Lifecycle Hooks
 
         Console.WriteLine("[3] ITransactionEnlistment — All 4 Lifecycle Hooks:\n");
         Console.WriteLine("  Hooks: BeforeCommitAsync, AfterCommitAsync, AfterRollbackAsync, OnExceptionAsync\n");
@@ -155,7 +145,7 @@ public sealed class Level8_Customization : ILevel
         Console.WriteLine($"  -> Exception type captured: '{onExceptionEnlistment.LastExceptionType}'");
         Console.WriteLine($"  -> In production: real engine calls this when CommitAsync throws (e.g., network drop).\n");
 
-        // ─── 4. FakeTransactionManager — Complete Public API ─────────────────────
+        // 4. FakeTransactionManager — Complete Public API
 
         Console.WriteLine("[4] FakeTransactionManager — Complete Public API Demonstration:\n");
 
@@ -232,7 +222,7 @@ public sealed class Level8_Customization : ILevel
             Console.WriteLine($"       Caught ExceptionToThrowOnCommit: '{ex.Message}'");
         }
 
-        // ─── 5. Custom IDatabaseDialect Implementation ───────────────────────────
+        // 5. Custom IDatabaseDialect Implementation
 
         Console.WriteLine("\n[5] Custom IDatabaseDialect Demonstration (Pluggable Engine Syntax):");
         var customDialect = new CustomShowcaseDialect();
@@ -246,7 +236,7 @@ public sealed class Level8_Customization : ILevel
             Console.WriteLine($"  -> Release SQL generated:   '{customDialect.GetSavepointReleaseSql("sp_test")}'");
         }, TransactionOptions.Default, cancellationToken);
 
-        // ─── 6. IsRollbackOnly & SetRollbackOnly Lifecycle Inspection ────────────
+        // 6. IsRollbackOnly & SetRollbackOnly Lifecycle Inspection
 
         Console.WriteLine("\n[6] ITransactionContext.IsRollbackOnly & SetRollbackOnly Inspection:");
         var fakeCtxRollback = new FakeTransactionContext();
@@ -276,9 +266,6 @@ public sealed class Level8_Customization : ILevel
         }
     }
 
-    /// <summary>
-    /// Demonstration implementation of ITransactionEnlistment covering all 4 interface methods.
-    /// </summary>
     private sealed class AuditEnlistment : ITransactionEnlistment
     {
         public bool BeforeCommitCalled { get; private set; }

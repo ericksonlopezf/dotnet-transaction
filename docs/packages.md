@@ -8,25 +8,25 @@
 
 ## 1. Published Packages Catalog
 
-Packages in the ecosystem are published to NuGet with strong typing, compiled with `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>`, `<IsAotCompatible>true</IsAotCompatible>`, and `<EnableTrimAnalyzer>true</EnableTrimAnalyzer>`. Core coordinator, dialect, testing, dapper, result, and mediator packages target **.NET 8.0, .NET 9.0, and .NET 10.0 (`net8.0;net9.0;net10.0`)**, while `EntityFrameworkCore` and `Resilience` target **.NET 10.0 (`net10.0`)**, and `Analyzers` targets **.NET Standard 2.0 (`netstandard2.0`)** as detailed in the matrix below.
+Packages in the ecosystem are published to NuGet with strong typing, compiled with `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>`, `<IsAotCompatible>true</IsAotCompatible>`, and `<EnableTrimAnalyzer>true</EnableTrimAnalyzer>`. Fourteen runtime and testing packages target **.NET 10.0 LTS (`net10.0`)** exclusively with zero legacy polyfills, while `Analyzers` targets **.NET Standard 2.0 (`netstandard2.0`)** for universal Roslyn host compatibility as detailed in the matrix below.
 
 | Package ID | Assembly Name | Description | Direct Dependencies | Target Frameworks |
 |---|---|---|---|---|
-| [`EricksonLopez.Transaction.Abstractions`](https://www.nuget.org/packages/EricksonLopez.Transaction.Abstractions) | `EricksonLopez.Transaction.Abstractions.dll` | Pure contracts, interfaces, options, and primitives. | *None (Pure BCL)* | `net8.0;net9.0;net10.0` |
-| [`EricksonLopez.Transaction`](https://www.nuget.org/packages/EricksonLopez.Transaction) | `EricksonLopez.Transaction.dll` | Core transaction manager, state machine, ambient context coordinator, and OpenTelemetry instrumentation. | `EricksonLopez.Transaction.Abstractions`, `Microsoft.Extensions.DependencyInjection.Abstractions`, `Microsoft.Extensions.Options`, `Microsoft.Extensions.Logging.Abstractions`, `OpenTelemetry.Api` | `net8.0;net9.0;net10.0` |
-| [`EricksonLopez.Transaction.Dapper`](https://www.nuget.org/packages/EricksonLopez.Transaction.Dapper) | `EricksonLopez.Transaction.Dapper.dll` | High-performance Dapper extension methods and command definitions. | `EricksonLopez.Transaction.Abstractions`, `Dapper` | `net8.0;net9.0;net10.0` |
-| [`EricksonLopez.Transaction.PostgreSql`](https://www.nuget.org/packages/EricksonLopez.Transaction.PostgreSql) | `EricksonLopez.Transaction.PostgreSql.dll` | PostgreSQL connection factory (`NpgsqlDataSource`) and SQLSTATE error classifier. | `EricksonLopez.Transaction.Abstractions`, `EricksonLopez.Transaction`, `Npgsql` | `net8.0;net9.0;net10.0` |
-| [`EricksonLopez.Transaction.SqlServer`](https://www.nuget.org/packages/EricksonLopez.Transaction.SqlServer) | `EricksonLopez.Transaction.SqlServer.dll` | SQL Server connection factory and error classifier. | `EricksonLopez.Transaction.Abstractions`, `EricksonLopez.Transaction`, `Microsoft.Data.SqlClient`, `Microsoft.Extensions.DependencyInjection.Abstractions` | `net8.0;net9.0;net10.0` |
-| [`EricksonLopez.Transaction.MySql`](https://www.nuget.org/packages/EricksonLopez.Transaction.MySql) | `EricksonLopez.Transaction.MySql.dll` | MySQL connection factory (`MySqlConnector`) and error classifier. | `EricksonLopez.Transaction.Abstractions`, `EricksonLopez.Transaction`, `MySqlConnector`, `Microsoft.Extensions.DependencyInjection.Abstractions` | `net8.0;net9.0;net10.0` |
-| [`EricksonLopez.Transaction.MariaDb`](https://www.nuget.org/packages/EricksonLopez.Transaction.MariaDb) | `EricksonLopez.Transaction.MariaDb.dll` | MariaDB connection factory (`MySqlConnector`) and error classifier. | `EricksonLopez.Transaction.Abstractions`, `EricksonLopez.Transaction`, `MySqlConnector`, `Microsoft.Extensions.DependencyInjection.Abstractions` | `net8.0;net9.0;net10.0` |
-| [`EricksonLopez.Transaction.Oracle`](https://www.nuget.org/packages/EricksonLopez.Transaction.Oracle) | `EricksonLopez.Transaction.Oracle.dll` | Oracle connection factory and ORA error classifier. | `EricksonLopez.Transaction.Abstractions`, `EricksonLopez.Transaction`, `Oracle.ManagedDataAccess.Core`, `Microsoft.Extensions.DependencyInjection.Abstractions` | `net8.0;net9.0;net10.0` |
-| [`EricksonLopez.Transaction.Sqlite`](https://www.nuget.org/packages/EricksonLopez.Transaction.Sqlite) | `EricksonLopez.Transaction.Sqlite.dll` | SQLite connection factory and concurrency error classifier. | `EricksonLopez.Transaction.Abstractions`, `EricksonLopez.Transaction`, `Microsoft.Data.Sqlite`, `Microsoft.Extensions.DependencyInjection.Abstractions` | `net8.0;net9.0;net10.0` |
-| [`EricksonLopez.Transaction.Result`](https://www.nuget.org/packages/EricksonLopez.Transaction.Result) | `EricksonLopez.Transaction.Result.dll` | Functional `Result<T>` monad integration with automatic rollback on failure. | `EricksonLopez.Transaction.Abstractions`, `EricksonLopez.Result` | `net8.0;net9.0;net10.0` |
-| [`EricksonLopez.Transaction.Testing`](https://www.nuget.org/packages/EricksonLopez.Transaction.Testing) | `EricksonLopez.Transaction.Testing.dll` | In-memory test doubles (`FakeTransactionManager`, `FakeTransactionContext`). | `EricksonLopez.Transaction.Abstractions` | `net8.0;net9.0;net10.0` |
-| [`EricksonLopez.Transaction.Mediator`](https://www.nuget.org/packages/EricksonLopez.Transaction.Mediator) | `EricksonLopez.Transaction.Mediator.dll` | Mediator pipeline behavior for declarative command boundaries and auto-rollback. | `Abstractions`, `Result`, `EricksonLopez.Mediator`, `EricksonLopez.Result` | `net8.0;net9.0;net10.0` |
+| [`EricksonLopez.Transaction.Abstractions`](https://www.nuget.org/packages/EricksonLopez.Transaction.Abstractions) | `EricksonLopez.Transaction.Abstractions.dll` | Pure contracts, interfaces, options, and primitives. | *None (Pure BCL)* | `net10.0` |
+| [`EricksonLopez.Transaction`](https://www.nuget.org/packages/EricksonLopez.Transaction) | `EricksonLopez.Transaction.dll` | Core transaction manager, state machine, ambient context coordinator, and OpenTelemetry instrumentation. | `EricksonLopez.Transaction.Abstractions`, `Microsoft.Extensions.DependencyInjection.Abstractions`, `Microsoft.Extensions.Options`, `Microsoft.Extensions.Logging.Abstractions`, `OpenTelemetry.Api` | `net10.0` |
+| [`EricksonLopez.Transaction.Dapper`](https://www.nuget.org/packages/EricksonLopez.Transaction.Dapper) | `EricksonLopez.Transaction.Dapper.dll` | High-performance Dapper extension methods and command definitions. | `EricksonLopez.Transaction.Abstractions`, `Dapper` | `net10.0` |
+| [`EricksonLopez.Transaction.PostgreSql`](https://www.nuget.org/packages/EricksonLopez.Transaction.PostgreSql) | `EricksonLopez.Transaction.PostgreSql.dll` | PostgreSQL connection factory (`NpgsqlDataSource`, registered `Scoped` vs 5 siblings `Singleton`) and SQLSTATE error classifier. | `EricksonLopez.Transaction` *(transitively brings `Abstractions`)*, `Npgsql` | `net10.0` |
+| [`EricksonLopez.Transaction.SqlServer`](https://www.nuget.org/packages/EricksonLopez.Transaction.SqlServer) | `EricksonLopez.Transaction.SqlServer.dll` | SQL Server connection factory and error classifier. | `EricksonLopez.Transaction.Abstractions`, `EricksonLopez.Transaction`, `Microsoft.Data.SqlClient`, `Microsoft.Extensions.DependencyInjection.Abstractions` | `net10.0` |
+| [`EricksonLopez.Transaction.MySql`](https://www.nuget.org/packages/EricksonLopez.Transaction.MySql) | `EricksonLopez.Transaction.MySql.dll` | MySQL connection factory (`MySqlConnector`) and error classifier. | `EricksonLopez.Transaction.Abstractions`, `EricksonLopez.Transaction`, `MySqlConnector`, `Microsoft.Extensions.DependencyInjection.Abstractions` | `net10.0` |
+| [`EricksonLopez.Transaction.MariaDb`](https://www.nuget.org/packages/EricksonLopez.Transaction.MariaDb) | `EricksonLopez.Transaction.MariaDb.dll` | MariaDB connection factory (`MySqlConnector`) and error classifier. | `EricksonLopez.Transaction.Abstractions`, `EricksonLopez.Transaction`, `MySqlConnector`, `Microsoft.Extensions.DependencyInjection.Abstractions` | `net10.0` |
+| [`EricksonLopez.Transaction.Oracle`](https://www.nuget.org/packages/EricksonLopez.Transaction.Oracle) | `EricksonLopez.Transaction.Oracle.dll` | Oracle connection factory and ORA error classifier. | `EricksonLopez.Transaction.Abstractions`, `EricksonLopez.Transaction`, `Oracle.ManagedDataAccess.Core`, `Microsoft.Extensions.DependencyInjection.Abstractions` | `net10.0` |
+| [`EricksonLopez.Transaction.Sqlite`](https://www.nuget.org/packages/EricksonLopez.Transaction.Sqlite) | `EricksonLopez.Transaction.Sqlite.dll` | SQLite connection factory and concurrency error classifier. | `EricksonLopez.Transaction.Abstractions`, `EricksonLopez.Transaction`, `Microsoft.Data.Sqlite`, `Microsoft.Extensions.DependencyInjection.Abstractions` | `net10.0` |
+| [`EricksonLopez.Transaction.Result`](https://www.nuget.org/packages/EricksonLopez.Transaction.Result) | `EricksonLopez.Transaction.Result.dll` | Functional `Result<T>` monad integration with automatic rollback on failure. | `EricksonLopez.Transaction.Abstractions`, `EricksonLopez.Result` | `net10.0` |
+| [`EricksonLopez.Transaction.Testing`](https://www.nuget.org/packages/EricksonLopez.Transaction.Testing) | `EricksonLopez.Transaction.Testing.dll` | In-memory test doubles (`FakeTransactionManager`, `FakeTransactionContext`, `FakeAutonomousTransactionRunner`). | `EricksonLopez.Transaction.Abstractions` | `net10.0` |
+| [`EricksonLopez.Transaction.Mediator`](https://www.nuget.org/packages/EricksonLopez.Transaction.Mediator) | `EricksonLopez.Transaction.Mediator.dll` | Mediator pipeline behavior for declarative command boundaries and auto-rollback. | `Abstractions`, `EricksonLopez.Mediator`, `EricksonLopez.Result`, `Microsoft.Extensions.DependencyInjection.Abstractions` | `net10.0` |
 | [`EricksonLopez.Transaction.EntityFrameworkCore`](https://www.nuget.org/packages/EricksonLopez.Transaction.EntityFrameworkCore) | `EricksonLopez.Transaction.EntityFrameworkCore.dll` | EF Core `DbContext` transaction enlistment bridge (`UseTransactionAsync`). | `Abstractions`, `Microsoft.EntityFrameworkCore.Relational` | `net10.0` |
-| [`EricksonLopez.Transaction.Resilience`](https://www.nuget.org/packages/EricksonLopez.Transaction.Resilience) | `EricksonLopez.Transaction.Resilience.dll` | Polly retry policy extensions for ambiguous commit handling. | `Abstractions`, `Polly` | `net10.0` |
-| [`EricksonLopez.Transaction.Analyzers`](https://www.nuget.org/packages/EricksonLopez.Transaction.Analyzers) | `EricksonLopez.Transaction.Analyzers.dll` | Roslyn diagnostic analyzer enforcing connection safety (`ELT001`). | `Microsoft.CodeAnalysis.CSharp` | `netstandard2.0` |
+| [`EricksonLopez.Transaction.Resilience`](https://www.nuget.org/packages/EricksonLopez.Transaction.Resilience) | `EricksonLopez.Transaction.Resilience.dll` | Polly v7/v8 resilience extensions for ambiguous commit reconciliation. | `Abstractions`, `Polly` | `net10.0` |
+| [`EricksonLopez.Transaction.Analyzers`](https://www.nuget.org/packages/EricksonLopez.Transaction.Analyzers) | `EricksonLopez.Transaction.Analyzers.dll` | Roslyn diagnostic analyzer enforcing connection and transaction safety (`ELT001`). | *DevelopmentDependency (`analyzers/dotnet/cs`)* | `netstandard2.0` |
 
 ---
 
@@ -36,35 +36,37 @@ Dependency versions are centrally declared in `Directory.Packages.props` (`Manag
 
 | Package Dependency | Centrally Pinned Version | Purpose / Scope |
 |---|---|---|
-| `Microsoft.SourceLink.GitHub` | `8.0.0` | SourceLink Git metadata embedding. |
-| `EricksonLopez.Result` | `2.0.0` | Monadic result pattern primitives. |
-| `EricksonLopez.Mediator` | `1.0.0` | CQRS mediator interfaces and pipeline abstractions. |
-| `Microsoft.Extensions.DependencyInjection.Abstractions` | `10.0.11` | Dependency injection container abstractions. |
-| `Microsoft.Extensions.DependencyInjection` | `10.0.11` | Dependency injection container provider. |
-| `Microsoft.Extensions.Options` | `10.0.11` | Strongly-typed options configuration binding. |
-| `Microsoft.Extensions.Logging.Abstractions` | `10.0.11` | High-performance structured logging abstractions. |
-| `OpenTelemetry.Api` | `1.18.0` | Distributed tracing ActivitySource and Meter instruments. |
-| `Polly` | `8.4.1` | Fault handling and resilience policies. |
-| `Dapper` | `2.1.79` | High-performance micro-ORM object mapper and command definitions. |
+| `Microsoft.SourceLink.GitHub` | `10.0.401` | SourceLink Git metadata embedding. |
+| `EricksonLopez.Result` | `4.0.0` | Monadic result pattern primitives. |
+| `EricksonLopez.Mediator` | `3.0.0` | CQRS mediator interfaces and pipeline abstractions. |
+| `Microsoft.Extensions.DependencyInjection.Abstractions` | `10.0.16` | Dependency injection container abstractions. |
+| `Microsoft.Extensions.DependencyInjection` | `10.0.16` | Dependency injection container provider *(Tests / Showcase only)*. |
+| `System.Security.Cryptography.Pkcs` | `10.0.16` | Transitive security pin mitigating GHSA-2fmv-rv2c-59x7 and GHSA-846f-f764-76mx. |
+| `Microsoft.Extensions.Options` | `10.0.12` | Strongly-typed options configuration binding. |
+| `Microsoft.Extensions.Logging.Abstractions` | `10.0.12` | High-performance structured logging abstractions. |
+| `OpenTelemetry.Api` | `1.19.1` | Distributed tracing ActivitySource and Meter instruments. |
+| `Polly` | `8.8.0` | Fault handling and resilience policies. |
+| `Dapper` | `2.1.89` | High-performance micro-ORM object mapper and command definitions. |
 | `Npgsql` | `10.0.3` | High-performance ADO.NET provider for PostgreSQL. |
-| `Microsoft.Data.SqlClient` | `7.0.2` | Official ADO.NET provider for Microsoft SQL Server. |
+| `Microsoft.Data.SqlClient` | `7.1.0` | Official ADO.NET provider for Microsoft SQL Server. |
 | `MySqlConnector` | `2.6.2` | High-performance asynchronous ADO.NET provider for MySQL and MariaDB. |
-| `Oracle.ManagedDataAccess.Core` | `23.26.300` | Official managed ADO.NET provider for Oracle Database. |
-| `Microsoft.Data.Sqlite` | `10.0.11` | Lightweight ADO.NET provider for SQLite. |
-| `Microsoft.EntityFrameworkCore.Relational` | `10.0.11` | Relational database support for Entity Framework Core. |
-| `Microsoft.EntityFrameworkCore.Sqlite` | `10.0.11` | SQLite provider for Entity Framework Core. |
-| `Microsoft.NET.Test.Sdk` | `18.9.0` | Test platform runner integration. |
+| `Oracle.ManagedDataAccess.Core` | `23.26.301` | Official managed ADO.NET provider for Oracle Database. |
+| `Microsoft.Data.Sqlite` | `10.0.12` | Lightweight ADO.NET provider for SQLite. |
+| `Microsoft.EntityFrameworkCore.Relational` | `10.0.12` | Relational database support for Entity Framework Core. |
+| `Microsoft.EntityFrameworkCore.Sqlite` | `10.0.12` | SQLite provider for Entity Framework Core *(Tests / Showcase only)*. |
+| `Microsoft.NET.Test.Sdk` | `18.10.1` | Test platform runner integration. |
 | `xunit` | `2.9.3` | Developer testing framework. |
 | `xunit.runner.visualstudio` | `4.0.0` | Test runner adapter for IDEs and CI. |
 | `AwesomeAssertions` | `9.6.0` | Fluent assertions for unit test suites. |
 | `NSubstitute` | `6.2.0` | Mocking and test double library. |
-| `NetArchTest.Rules` | `1.3.2` | Architectural boundary enforcement tests. |
 | `coverlet.collector` | `10.0.1` | Cross-platform code coverage collector. |
 | `BenchmarkDotNet` | `0.15.8` | Micro-benchmarking harness for hot-path measurements. |
-| `Microsoft.CodeAnalysis.Analyzers` | `3.11.0` | Roslyn analyzer rules for analyzers. |
-| `Microsoft.CodeAnalysis.CSharp` | `4.12.0` | Roslyn C# syntax and semantic analysis. |
-| `Testcontainers.PostgreSql` | `3.9.0` | Ephemeral PostgreSQL container for integration testing. |
-| `Testcontainers.MsSql` | `3.9.0` | Ephemeral SQL Server container for integration testing. |
+| `Microsoft.CodeAnalysis.Analyzers` | `5.9.0` | Roslyn analyzer rules for analyzers. |
+| `Microsoft.CodeAnalysis.CSharp` | `5.9.0` | Roslyn C# syntax and semantic analysis. |
+| `Microsoft.CodeAnalysis.CSharp.Workspaces` | `5.9.0` | Roslyn workspace model for analyzer tests. |
+| `Microsoft.CodeAnalysis.CSharp.Analyzer.Testing` | `1.1.4` | Roslyn CSharpAnalyzerVerifier test harness. |
+| `Testcontainers.PostgreSql` | `4.15.0` | Ephemeral PostgreSQL container for integration testing. |
+| `Testcontainers.MsSql` | `4.15.0` | Ephemeral SQL Server container for integration testing. |
 
 ---
 
@@ -87,9 +89,9 @@ Micro-benchmarking executed across runtimes with BenchmarkDotNet:
 
 | Method | Mean | Ratio | Allocated |
 |---|---|---|---|
-| `DirectDbTransactionBenchmark` | 12.45 μs | 1.00 | 480 B |
-| `FrameworkTransactionBenchmark` | 12.82 μs | 1.03 | 560 B |
-| `FrameworkNestedSavepointBenchmark` | 14.10 μs | 1.13 | 720 B |
+| `DirectDbTransactionBenchmark` | 3.679 μs | 1.00 | 1,688 B |
+| `FrameworkTransactionBenchmark` | 4.249 μs | 1.16 | 2,576 B |
+| `FrameworkNestedSavepointBenchmark` | 7.027 μs | 1.91 | 5,640 B |
 
 ### How to Run Benchmarks
 
@@ -104,7 +106,7 @@ dotnet run --project benchmarks/EricksonLopez.Transaction.Benchmarks/EricksonLop
 The repository includes an interactive and batch-executable reference application under `samples/Showcase/`:
 
 ```bash
-# Run all 11 progressive levels in automated batch mode
+# Run all 12 progressive levels in automated batch mode
 dotnet run --project samples/Showcase/EricksonLopez.Transaction.Showcase.csproj --framework net10.0 -- --all
 
 # Run interactive console menu
@@ -118,7 +120,7 @@ dotnet run --project samples/Showcase/EricksonLopez.Transaction.Showcase.csproj 
 Official GitHub repository metadata configured for [github.com/ericksonlopezf/dotnet-transaction](https://github.com/ericksonlopezf/dotnet-transaction):
 
 ### Description
-> `High-performance, explicit, composable, and Native AOT-ready relational database transaction coordinator for modern .NET 8, .NET 9, and .NET 10 applications.`
+> `High-performance, explicit, composable, and Native AOT-ready relational database transaction coordinator for modern .NET 10 LTS applications.`
 
 ### Official Topics (20 / 20)
 | Category | Topics |

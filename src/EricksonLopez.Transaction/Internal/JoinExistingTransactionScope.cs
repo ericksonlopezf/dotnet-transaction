@@ -12,7 +12,7 @@ internal sealed class JoinExistingTransactionScope : ITransaction
 {
     private readonly ITransactionContext _parentContext;
     private readonly TransactionStateMachine _stateMachine;
-    private bool _disposed;
+    private int _disposed;
 
     public JoinExistingTransactionScope(ITransactionContext parentContext)
     {
@@ -33,7 +33,7 @@ internal sealed class JoinExistingTransactionScope : ITransaction
     /// <inheritdoc/>
     public Task CommitAsync(CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) == 1, this);
         _stateMachine.TransitionToCommitted();
         return Task.CompletedTask;
     }
@@ -41,31 +41,31 @@ internal sealed class JoinExistingTransactionScope : ITransaction
     /// <inheritdoc/>
     public Task RollbackAsync(CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        _parentContext.SetRollbackOnly("Inner JoinExisting scope rolled back.");
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) == 1, this);
         _stateMachine.TransitionToRolledBack();
+        _parentContext.SetRollbackOnly("Inner JoinExisting scope rolled back.");
         return Task.CompletedTask;
     }
 
     /// <inheritdoc/>
     public Task<ISavepoint> CreateSavepointAsync(string name, CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) == 1, this);
         return _parentContext.CreateSavepointAsync(name, cancellationToken);
     }
 
     /// <inheritdoc/>
     public ValueTask DisposeAsync()
     {
-        if (!_disposed)
+        if (Interlocked.Exchange(ref _disposed, 1) == 1)
         {
-            _disposed = true;
+            return ValueTask.CompletedTask;
+        }
 
-            if (_stateMachine.CurrentState == TransactionState.Active)
-            {
-                _parentContext.SetRollbackOnly("Inner JoinExisting scope disposed without committing.");
-                _stateMachine.TransitionToDisposed();
-            }
+        if (_stateMachine.CurrentState == TransactionState.Active)
+        {
+            _parentContext.SetRollbackOnly("Inner JoinExisting scope disposed without committing.");
+            _stateMachine.TransitionToDisposed();
         }
 
         return ValueTask.CompletedTask;

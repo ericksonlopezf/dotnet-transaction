@@ -14,12 +14,13 @@ public interface IDbConnectionFactory
     /// Creates and asynchronously opens a new database connection.
     /// </summary>
     /// <param name="cancellationToken">A token that can be used to cancel the asynchronous operation.</param>
-    /// <returns>A task representing the asynchronous operation. The task result contains an open <see cref="DbConnection"/>.</returns>
+    /// <returns>A <see cref="ValueTask{TResult}"/> representing the asynchronous (or synchronously completed) operation. The result contains an open <see cref="DbConnection"/>.</returns>
     ValueTask<DbConnection> CreateConnectionAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Creates a new unopened database connection instance.
     /// </summary>
     /// <returns>A new <see cref="DbConnection"/> instance.</returns>
+    /// <exception cref="System.NotSupportedException">Synchronous connection creation is not supported by an asynchronous-only factory implementation.</exception>
     DbConnection CreateConnection();
 }

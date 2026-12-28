@@ -1,6 +1,6 @@
 # Level 01: Quick Start & Minimal Setup
 
-> **Level:** 01 | **Category:** Beginner | **Executable Reference:** [`Level1_QuickStart.cs`](file:///d:/DevData/ericksonlopez.dev/dotnet-transaction/samples/Showcase/Levels/Level1_QuickStart.cs)
+> **Level:** 01 | **Category:** Beginner | **Executable Reference:** [`Level1_QuickStart.cs`](../../samples/Showcase/Levels/Level1_QuickStart.cs)
 
 ---
 
@@ -8,7 +8,7 @@
 
 Level 01 demonstrates the fundamental setup and usage of `EricksonLopez.Transaction` in a modern .NET 10 application:
 1. Registering transaction services into Microsoft's Dependency Injection (`IServiceCollection`).
-2. Executing an atomic multi-step balance transfer across two accounts using [`ITransactionManager.ExecuteAsync`](file:///d:/DevData/ericksonlopez.dev/dotnet-transaction/src/EricksonLopez.Transaction.Abstractions/ITransactionManager.cs).
+2. Executing an atomic multi-step balance transfer across two accounts using [`ITransactionManager.ExecuteAsync`](../../src/EricksonLopez.Transaction.Abstractions/ITransactionManager.cs).
 3. Verifying that all operations commit together or roll back on error.
 
 ---
@@ -34,7 +34,7 @@ ITransactionManager txManager = serviceProvider.GetRequiredService<ITransactionM
 
 ## 3. Atomic Multi-Step Operation (`ExecuteAsync`)
 
-The primary entry point for transactional use cases is `ExecuteAsync`. It manages opening the connection, beginning the transaction, executing the delegate with the active [`ITransactionContext`](file:///d:/DevData/ericksonlopez.dev/dotnet-transaction/src/EricksonLopez.Transaction.Abstractions/ITransactionContext.cs), committing on success, and rolling back if any unhandled exception occurs.
+The primary entry point for transactional use cases is `ExecuteAsync`. It manages opening the connection, beginning the transaction, executing the delegate with the active [`ITransactionContext`](../../src/EricksonLopez.Transaction.Abstractions/ITransactionContext.cs), committing on success, and rolling back if any unhandled exception occurs.
 
 ```csharp
 decimal transferAmount = 250.00m;

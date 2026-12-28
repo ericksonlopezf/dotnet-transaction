@@ -52,10 +52,6 @@ dotnet_diagnostic.CS0619.severity = error
 # CS1591: Missing XML documentation for public visible types
 dotnet_diagnostic.CS1591.severity = error
 
-# CS0159 / CS159: No such label in scope
-dotnet_diagnostic.CS0159.severity = error
-dotnet_diagnostic.CS159.severity = error
-
 # IDE1006: Naming rule violations
 dotnet_diagnostic.IDE1006.severity = warning
 
@@ -100,17 +96,42 @@ dotnet_naming_symbols.parameter_symbols.applicable_accessibilities = *
 
 dotnet_naming_style.camel_case.capitalization = camel_case
 
-# Test Projects, Samples, and Benchmarks Overrides
-[{tests,samples,benchmarks}/**/*.cs]
-# Allow underscore in test method naming convention (e.g. Method_WhenScenario_ShouldResult)
+# [src/**.cs] section: Strict XML documentation and public API naming
+[src/**.cs]
+dotnet_diagnostic.CS1591.severity = error
+dotnet_diagnostic.IDE1006.severity = warning
+dotnet_diagnostic.CA1707.severity = warning
+dotnet_diagnostic.CA1852.severity = warning
+dotnet_diagnostic.CA1305.severity = suggestion
+
+# Test Projects, Samples, and Benchmarks Overrides (ADR-038)
+[tests/**/*.cs]
+dotnet_diagnostic.IDE1006.severity = none
 dotnet_diagnostic.CA1707.severity = none
-# Internal test helpers or fixtures do not strictly require sealing
 dotnet_diagnostic.CA1852.severity = none
-# Test and benchmark methods do not require XML documentation comments
+dotnet_diagnostic.CA1305.severity = none
 dotnet_diagnostic.CS1591.severity = none
-# Allow non-static test methods/assertions
 dotnet_diagnostic.CA1822.severity = none
-# Allow public types in test assemblies
 dotnet_diagnostic.CA1515.severity = none
-# Allow interface parameter/variable allocations in tests
+dotnet_diagnostic.CA1859.severity = none
+dotnet_diagnostic.xUnit1051.severity = suggestion
+
+[benchmarks/**/*.cs]
+dotnet_diagnostic.IDE1006.severity = none
+dotnet_diagnostic.CA1707.severity = none
+dotnet_diagnostic.CA1852.severity = none
+dotnet_diagnostic.CA1305.severity = none
+dotnet_diagnostic.CS1591.severity = none
+dotnet_diagnostic.CA1822.severity = none
+dotnet_diagnostic.CA1515.severity = none
+dotnet_diagnostic.CA1859.severity = none
+
+[samples/**/*.cs]
+dotnet_diagnostic.IDE1006.severity = none
+dotnet_diagnostic.CA1707.severity = none
+dotnet_diagnostic.CA1852.severity = none
+dotnet_diagnostic.CA1305.severity = none
+dotnet_diagnostic.CS1591.severity = none
+dotnet_diagnostic.CA1822.severity = none
+dotnet_diagnostic.CA1515.severity = none
 dotnet_diagnostic.CA1859.severity = none

@@ -18,7 +18,7 @@ public class DbContextTransactionExtensionsTests
         public string Name { get; set; } = string.Empty;
     }
 
-    private class TestDbContext : DbContext
+    private sealed class TestDbContext : DbContext
     {
         public TestDbContext(DbContextOptions<TestDbContext> options) : base(options) { }
         public DbSet<TestEntity> TestEntities => Set<TestEntity>();

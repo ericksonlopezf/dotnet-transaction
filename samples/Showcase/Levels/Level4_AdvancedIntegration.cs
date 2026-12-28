@@ -15,10 +15,6 @@ using ResultInstance = EricksonLopez.Result.Result;
 
 namespace EricksonLopez.Transaction.Showcase.Levels;
 
-/// <summary>
-/// Level 04: Dapper Extensions &amp; Result&lt;T&gt; Monad Integration.
-/// Demonstrates all Dapper extension methods on ITransactionContext and all overloads of ExecuteResultAsync.
-/// </summary>
 public sealed class Level4_AdvancedIntegration : ILevel
 {
     public int LevelNumber => 4;
@@ -69,7 +65,7 @@ public sealed class Level4_AdvancedIntegration : ILevel
         using ServiceProvider localProvider = services.BuildServiceProvider();
         ITransactionManager transactionManager = localProvider.GetRequiredService<ITransactionManager>();
 
-        // ─── Part 1: All 9 Dapper Extension Methods ──────────────────────────────────
+        // Part 1: All 9 Dapper Extension Methods
         Console.WriteLine("[Part 1] All 9 Dapper Extension Methods on ITransactionContext:\n");
 
         await transactionManager.ExecuteAsync(async context =>
@@ -144,7 +140,7 @@ public sealed class Level4_AdvancedIntegration : ILevel
             Console.WriteLine($"  [10] ExecuteReaderAsync: rows iterated = {readerRowCount}");
         }, TransactionOptions.Default, cancellationToken);
 
-        // ─── Part 2: ExecuteResultAsync — Context Overloads ──────────────────────────
+        // Part 2: ExecuteResultAsync — Context Overloads
         Console.WriteLine("\n[Part 2] ExecuteResultAsync — ITransactionContext-parameterized overloads:\n");
 
         // Overload 2a: ExecuteResultAsync(Func<ITransactionContext, Task<Result<T>>>) — SUCCESS path
@@ -190,7 +186,7 @@ public sealed class Level4_AdvancedIntegration : ILevel
         }, TransactionOptions.Default, cancellationToken);
         Console.WriteLine($"       Result.IsSuccess = {nonGenericResult.IsSuccess}");
 
-        // ─── Part 3: ExecuteResultAsync — Parameterless Overloads ────────────────────
+        // Part 3: ExecuteResultAsync — Parameterless Overloads
         Console.WriteLine("\n[Part 3] ExecuteResultAsync — Parameterless delegate overloads (no ITransactionContext param):\n");
 
         // Overload 3a: ExecuteResultAsync(Func<Task<Result<T>>>) — ambient context injection scenario

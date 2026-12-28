@@ -1,7 +1,9 @@
 # ADR-024: EricksonLopez.Transaction.Mediator — First-Class Ecosystem Package
 
+> **Naming Note**: The filename preserves its original `deferred-to-separate-package` slug for historical link stability; `EricksonLopez.Transaction.Mediator` is an **Accepted, implemented in-repo package**.
+
 ## Status
-Accepted (Implemented In-Repo as First-Class Package)
+Accepted (Implemented In-Repo as First-Class Package: `EricksonLopez.Transaction.Mediator`)
 
 ## Date
 2026-09-04

@@ -1,12 +1,12 @@
 # Level 08: Extensibility, Custom Enlistments & In-Memory Test Doubles
 
-> **Level:** 08 | **Category:** Extensibility | **Executable Reference:** [`Level8_Customization.cs`](file:///d:/DevData/ericksonlopez.dev/dotnet-transaction/samples/Showcase/Levels/Level8_Customization.cs)
+> **Level:** 08 | **Category:** Extensibility | **Executable Reference:** [`Level8_Customization.cs`](../../samples/Showcase/Levels/Level8_Customization.cs)
 
 ---
 
 ## 1. Custom Connection Factories (`DelegateDbConnectionFactory`)
 
-Applications requiring dynamic multi-tenant connection strings, token-based cloud authentication (e.g. Azure AD Managed Identity), or custom connection configuration can supply a [`DelegateDbConnectionFactory`](file:///d:/DevData/ericksonlopez.dev/dotnet-transaction/src/EricksonLopez.Transaction/DelegateDbConnectionFactory.cs):
+Applications requiring dynamic multi-tenant connection strings, token-based cloud authentication (e.g. Azure AD Managed Identity), or custom connection configuration can supply a [`DelegateDbConnectionFactory`](../../src/EricksonLopez.Transaction/DelegateDbConnectionFactory.cs):
 
 ```csharp
 IDbConnectionFactory customFactory = new DelegateDbConnectionFactory(async cancellationToken =>
@@ -21,12 +21,19 @@ IDbConnectionFactory customFactory = new DelegateDbConnectionFactory(async cance
 
 ## 2. Transaction Enlistment Lifecycle Hooks (`ITransactionEnlistment`)
 
-[`ITransactionEnlistment`](file:///d:/DevData/ericksonlopez.dev/dotnet-transaction/src/EricksonLopez.Transaction.Abstractions/ITransactionEnlistment.cs) enables attaching custom participants to an active transaction:
+[`ITransactionEnlistment`](../../src/EricksonLopez.Transaction.Abstractions/ITransactionEnlistment.cs) enables attaching custom participants to an active transaction:
 - **`BeforeCommitAsync`**: Flush in-memory domain events to the outbox table before physical commit.
 - **`AfterCommitAsync`**: Notify background event publishers or invalidate distributed caches.
 - **`AfterRollbackAsync`**: Clear dirty entity state or reset cache buffers.
 
 ```csharp
+// In Application Service:
+await txManager.ExecuteAsync(async context =>
+{
+    context.Enlist(new DomainEventOutboxEnlistment());
+    await repository.UpdateCustomerAsync(customer, context);
+});
+
 public sealed class DomainEventOutboxEnlistment : ITransactionEnlistment
 {
     public async Task BeforeCommitAsync(ITransactionContext context, CancellationToken ct)
@@ -43,13 +50,6 @@ public sealed class DomainEventOutboxEnlistment : ITransactionEnlistment
 
     public Task AfterRollbackAsync(ITransactionContext context, CancellationToken ct) => Task.CompletedTask;
 }
-
-// In Application Service:
-await txManager.ExecuteAsync(async context =>
-{
-    context.Enlist(new DomainEventOutboxEnlistment());
-    await repository.UpdateCustomerAsync(customer, context);
-});
 ```
 
 ---
@@ -57,9 +57,9 @@ await txManager.ExecuteAsync(async context =>
 ## 3. Fast In-Memory Unit Testing (`FakeTransactionManager`)
 
 The `EricksonLopez.Transaction.Testing` package provides production-grade test doubles:
-- [`FakeTransactionManager`](file:///d:/DevData/ericksonlopez.dev/dotnet-transaction/src/EricksonLopez.Transaction.Testing/FakeTransactionManager.cs)
-- [`FakeTransaction`](file:///d:/DevData/ericksonlopez.dev/dotnet-transaction/src/EricksonLopez.Transaction.Testing/FakeTransaction.cs)
-- [`FakeTransactionContext`](file:///d:/DevData/ericksonlopez.dev/dotnet-transaction/src/EricksonLopez.Transaction.Testing/FakeTransactionContext.cs)
+- [`FakeTransactionManager`](../../src/EricksonLopez.Transaction.Testing/FakeTransactionManager.cs)
+- [`FakeTransaction`](../../src/EricksonLopez.Transaction.Testing/FakeTransaction.cs)
+- [`FakeTransactionContext`](../../src/EricksonLopez.Transaction.Testing/FakeTransactionContext.cs)
 
 ```csharp
 [Fact]

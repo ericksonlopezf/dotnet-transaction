@@ -20,7 +20,7 @@ When orchestrating complex domain use cases, passing `ITransactionContext` expli
 ## Consequences
 ### Positive
 - Transparent propagation across asynchronous pipelines (`async/await`) without thread-affinity issues.
-- Seamless coexistence of explicit parameter passing and ambient coordinator queries.
+- Coexistence of explicit parameter passing and ambient coordinator queries.
 - Clean isolation between concurrent HTTP requests and background worker tasks.
 
 ### Negative

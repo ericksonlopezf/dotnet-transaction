@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 namespace EricksonLopez.Transaction;
 
 /// <summary>
-/// Provides an abstraction over database-specific syntax and behaviors.
+/// Defines an abstraction over database-specific syntax and behaviors.
 /// </summary>
 public interface IDatabaseDialect
 {

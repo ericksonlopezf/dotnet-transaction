@@ -12,9 +12,15 @@ namespace EricksonLopez.Transaction.Benchmarks;
 [Orderer(SummaryOrderPolicy.FastestToSlowest)]
 public class TransactionScopeBenchmarks : IDisposable
 {
+    private static readonly TransactionOptions SharedConnectionOptions = new() { OwnsConnection = false };
+    private static readonly TransactionOptions SavepointOptions = new() { NestedBehavior = NestedTransactionBehavior.UseSavepoint };
+    private static readonly TransactionOptions JoinExistingOptions = new() { NestedBehavior = NestedTransactionBehavior.JoinExisting };
     private SqliteConnection _connection = null!;
     private ITransactionManager _manager = null!;
 
+    /// <summary>
+    /// Initializes the in-memory SQLite database and transaction manager.
+    /// </summary>
     [GlobalSetup]
     public void Setup()
     {
@@ -49,7 +55,7 @@ public class TransactionScopeBenchmarks : IDisposable
             cmd.Transaction = ctx.Transaction;
             cmd.CommandText = "INSERT INTO scope_benchmarks VALUES (1, 'Single');";
             await cmd.ExecuteNonQueryAsync();
-        });
+        }, SharedConnectionOptions);
     }
 
     [Benchmark]
@@ -63,8 +69,8 @@ public class TransactionScopeBenchmarks : IDisposable
                 cmd.Transaction = innerCtx.Transaction;
                 cmd.CommandText = "INSERT INTO scope_benchmarks VALUES (2, 'NestedSavepoint');";
                 await cmd.ExecuteNonQueryAsync();
-            }, new TransactionOptions { NestedBehavior = NestedTransactionBehavior.UseSavepoint });
-        });
+            }, SavepointOptions);
+        }, SharedConnectionOptions);
     }
 
     [Benchmark]
@@ -78,7 +84,7 @@ public class TransactionScopeBenchmarks : IDisposable
                 cmd.Transaction = innerCtx.Transaction;
                 cmd.CommandText = "INSERT INTO scope_benchmarks VALUES (3, 'JoinExisting');";
                 await cmd.ExecuteNonQueryAsync();
-            }, new TransactionOptions { NestedBehavior = NestedTransactionBehavior.JoinExisting });
-        });
+            }, JoinExistingOptions);
+        }, SharedConnectionOptions);
     }
 }

@@ -11,18 +11,21 @@ const MAX_REPORT_AGE_DAYS = 7;
  */
 function loadThresholds(rootDir = process.cwd()) {
   try {
-    const configPath = path.join(rootDir, 'stryker-config.json');
-    if (fs.existsSync(configPath)) {
-      const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-      const thresholds = config['stryker-config']?.thresholds || config.thresholds || {};
-      return {
-        high: thresholds.high ?? 100,
-        low: thresholds.low ?? 98,
-        break: thresholds.break ?? 95,
-      };
+    const candidates = ['stryker-config.json', 'stryker-core-config.json'];
+    for (const candidate of candidates) {
+      const configPath = path.join(rootDir, candidate);
+      if (fs.existsSync(configPath)) {
+        const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+        const thresholds = config['stryker-config']?.thresholds || config.thresholds || {};
+        return {
+          high: thresholds.high ?? 100,
+          low: thresholds.low ?? 98,
+          break: thresholds.break ?? 95,
+        };
+      }
     }
   } catch (err) {
-    console.warn(`[WARN] Could not load stryker-config.json, using defaults (100/98/95): ${err.message}`);
+    console.warn(`[WARN] Could not load Stryker threshold config, using defaults (100/98/95): ${err.message}`);
   }
   return { high: 100, low: 98, break: 95 };
 }
@@ -160,8 +163,7 @@ async function verifyMutationGate({ github, context, core }) {
       });
 
       const runs = runsResp.data.workflow_runs || [];
-      const successfulRun = runs.find(r => r.conclusion === 'success');
-      const selectedRun = successfulRun || runs[0];
+      const selectedRun = runs[0];
 
       if (selectedRun) {
         evaluatedCommit = selectedRun.head_sha;
@@ -194,49 +196,73 @@ async function verifyMutationGate({ github, context, core }) {
     console.log(`[INFO] 🔄 ${triggerReason}. Stryker execution required.`);
   }
 
-  // Condition 2: Freshness Check - Max Report Age (7 Days TTL)
-  if (!needsStryker && executionDate) {
-    const execTimestamp = new Date(executionDate).getTime();
-    if (!isNaN(execTimestamp)) {
-      reportAgeDays = (Date.now() - execTimestamp) / (1000 * 60 * 60 * 24);
-      if (reportAgeDays > MAX_REPORT_AGE_DAYS) {
+  // Condition 2: Freshness Check - Max Report Age (7 Days TTL) — Fail Closed on missing/unparseable date
+  if (!needsStryker) {
+    if (!executionDate) {
+      needsStryker = true;
+      triggerReason = "Condition 2 (Missing Timestamp): Stryker status lacks an execution timestamp";
+      console.log(`[INFO] 🔄 ${triggerReason}. Fresh Stryker execution required.`);
+    } else {
+      const execTimestamp = new Date(executionDate).getTime();
+      if (Number.isNaN(execTimestamp)) {
         needsStryker = true;
-        triggerReason = `Condition 2 (TTL Expiration): Stryker report on 'main' is expired (${reportAgeDays.toFixed(1)} days old > ${MAX_REPORT_AGE_DAYS} days TTL)`;
+        triggerReason = `Condition 2 (Invalid Timestamp): Could not parse execution date '${executionDate}'`;
         console.log(`[INFO] 🔄 ${triggerReason}. Fresh Stryker execution required.`);
+      } else {
+        reportAgeDays = (Date.now() - execTimestamp) / (1000 * 60 * 60 * 24);
+        if (reportAgeDays > MAX_REPORT_AGE_DAYS) {
+          needsStryker = true;
+          triggerReason = `Condition 2 (TTL Expiration): Stryker report on 'main' is expired (${reportAgeDays.toFixed(1)} days old > ${MAX_REPORT_AGE_DAYS} days TTL)`;
+          console.log(`[INFO] 🔄 ${triggerReason}. Fresh Stryker execution required.`);
+        }
       }
     }
   }
 
-  // Condition 3: Production Code Drift (Diff in src/)
-  if (!needsStryker && evaluatedCommit !== targetSha && github.rest.repos.compareCommits) {
-    try {
-      console.log(`[INFO] Checking code drift between evaluated commit (${evaluatedCommit.substring(0, 7)}) and target commit (${targetSha.substring(0, 7)})...`);
-      const compareResp = await github.rest.repos.compareCommits({
-        owner,
-        repo,
-        base: evaluatedCommit,
-        head: targetSha,
-      });
+  // Condition 3: Production Code Drift (Diff in src/) — Fail Closed on API error or 300-file truncation
+  if (!needsStryker && evaluatedCommit !== targetSha) {
+    if (!github.rest.repos.compareCommits) {
+      needsStryker = true;
+      triggerReason = 'Condition 3 (Code Drift Unavailable): compareCommits client is unavailable to verify zero drift';
+      console.log(`[INFO] 🔄 ${triggerReason}. Fresh Stryker execution required.`);
+    } else {
+      try {
+        console.log(`[INFO] Checking code drift between evaluated commit (${evaluatedCommit.substring(0, 7)}) and target commit (${targetSha.substring(0, 7)})...`);
+        const compareResp = await github.rest.repos.compareCommits({
+          owner,
+          repo,
+          base: evaluatedCommit,
+          head: targetSha,
+        });
 
-      const files = compareResp.data.files || [];
-      changedSrcFiles = files
-        .map(f => f.filename)
-        .filter(name => 
-          name.startsWith('src/') || 
-          name.startsWith('tests/') || 
-          name.startsWith('Directory.') || 
-          name.endsWith('.slnx') || 
-          name.endsWith('.sln') || 
-          name.startsWith('stryker')
-        );
+        const files = compareResp.data.files || [];
+        if (files.length >= 300) {
+          needsStryker = true;
+          triggerReason = `Condition 3 (Diff Truncated): GitHub compareCommits returned ${files.length} files (>= 300 limit); failing closed`;
+          console.log(`[INFO] 🔄 ${triggerReason}. Fresh Stryker execution required.`);
+        } else {
+          changedSrcFiles = files
+            .map(f => f.filename)
+            .filter(name =>
+              name.startsWith('src/') ||
+              name.startsWith('tests/') ||
+              name.startsWith('Directory.') ||
+              name.endsWith('.slnx') ||
+              name.endsWith('.sln') ||
+              name.startsWith('stryker')
+            );
 
-      if (changedSrcFiles.length > 0) {
+          if (changedSrcFiles.length > 0) {
+            needsStryker = true;
+            triggerReason = `Condition 3 (Code Drift): ${changedSrcFiles.length} file(s) modified in 'src/', 'tests/', or build configuration since commit ${evaluatedCommit.substring(0, 7)}`;
+            console.log(`[INFO] 🔄 ${triggerReason}. Fresh Stryker execution required.`);
+          }
+        }
+      } catch (err) {
         needsStryker = true;
-        triggerReason = `Condition 3 (Code Drift): ${changedSrcFiles.length} file(s) modified in 'src/', 'tests/', or build configuration since commit ${evaluatedCommit.substring(0, 7)}`;
-        console.log(`[INFO] 🔄 ${triggerReason}. Fresh Stryker execution required.`);
+        triggerReason = `Condition 3 (Drift Check Failed Closed): Could not compare commits (${err.message})`;
+        console.warn(`[WARN] ${triggerReason}`);
       }
-    } catch (err) {
-      console.warn(`[WARN] Could not compare commits for code drift analysis: ${err.message}`);
     }
   }
 

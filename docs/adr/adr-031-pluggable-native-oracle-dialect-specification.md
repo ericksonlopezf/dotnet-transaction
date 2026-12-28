@@ -11,7 +11,7 @@ In ADR-016 and ADR-030, pluggable database dialects were designed to encapsulate
 
 Under Oracle SQL syntax:
 1. Issuing `RELEASE SAVEPOINT` is not supported and triggers database error `ORA-00900: invalid SQL statement`.
-2. Enabling read-only transaction mode requires executing `SET TRANSACTION READ ONLY;` as the first statement in the transaction.
+2. Enabling read-only transaction mode requires executing `SET TRANSACTION READ ONLY` without a trailing semicolon (ODP.NET rejects trailing `;` on standalone SQL with `ORA-00911`).
 
 Defaulting Oracle connections to `GenericSqlDialect` caused savepoint releases to attempt `RELEASE SAVEPOINT` (relying on a silent exception swallow in fallback paths) and failed to enforce physical read-only mode in the database engine.
 
@@ -20,10 +20,10 @@ We introduce `OracleDialect` implementing `IDatabaseDialect` and register it in 
 
 1. **Engine Detection**: `CanHandle(DbConnection)` inspects connection type names, matching `Oracle.ManagedDataAccess.Client.`, `Oracle.`, or types containing `"Oracle"`.
 2. **Savepoint Syntax**:
-   - `GetSavepointCreationSql`: Returns `$"SAVEPOINT {savepointName};"`.
-   - `GetSavepointRollbackSql`: Returns `$"ROLLBACK TO SAVEPOINT {savepointName};"`.
+   - `GetSavepointCreationSql`: Returns `$"SAVEPOINT {savepointName}"`.
+   - `GetSavepointRollbackSql`: Returns `$"ROLLBACK TO SAVEPOINT {savepointName}"`.
    - `GetSavepointReleaseSql`: Returns `null`. By contract, returning `null` instructs `Savepoint.DisposeAsync` to bypass release SQL execution, preventing `ORA-00900`.
-3. **Read-Only Mode Propagation**: `ApplyReadOnlyModeAsync` executes `SET TRANSACTION READ ONLY;` on the open transaction handle when `TransactionOptions.ReadOnly = true`.
+3. **Read-Only Mode Propagation**: `ApplyReadOnlyModeAsync` executes `SET TRANSACTION READ ONLY` (no trailing `;` to prevent `ORA-00911`) on the open transaction handle when `TransactionOptions.ReadOnly = true`.
 4. **Registration**: Registered in `DialectResolver.DefaultDialects` as part of standard multi-engine resolution.
 
 ## Consequences

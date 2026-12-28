@@ -17,8 +17,8 @@ public static class MySqlTransactionExtensions
     /// <param name="services">The service collection to add services to.</param>
     /// <param name="connectionString">The MySQL database connection string.</param>
     /// <returns>The service collection for chaining.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="services"/> is <see langword="null"/></exception>
-    /// <exception cref="ArgumentException"><paramref name="connectionString"/> is <see langword="null"/> or whitespace</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="services"/> or <paramref name="connectionString"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="connectionString"/> is empty or consists only of white-space characters.</exception>
     public static IServiceCollection AddMySqlTransaction(
         this IServiceCollection services,
         string connectionString)
@@ -28,6 +28,8 @@ public static class MySqlTransactionExtensions
 
         services.TryAddSingleton<IDbConnectionFactory>(_ => new MySqlConnectionFactory(connectionString));
         services.TryAddScoped<ITransactionManager, TransactionManager>();
+        services.TryAddScoped<IAutonomousTransactionRunner, AutonomousTransactionRunner>();
+        services.TryAddScoped<IDeferredTransactionUnitOfWork, DeferredTransactionUnitOfWork>();
 
         return services;
     }

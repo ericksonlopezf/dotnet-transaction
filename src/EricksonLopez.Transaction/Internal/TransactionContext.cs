@@ -4,28 +4,23 @@ using System.Collections.Generic;
 using System.Data.Common;
 using System.Threading;
 using System.Threading.Tasks;
-using EricksonLopez.Transaction.Diagnostics;
 
 namespace EricksonLopez.Transaction.Internal;
 
 /// <summary>
 /// Represents the default implementation of <see cref="ITransactionContext"/>.
 /// </summary>
-internal sealed class TransactionContext : ITransactionContext
+internal sealed class TransactionContext : IInternalTransactionContext
 {
     private readonly List<ITransactionEnlistment> _enlistments = new();
     private readonly TransactionStateMachine _stateMachine;
-#if NET9_0_OR_GREATER
     private readonly Lock _lock = new();
-#else
-    private readonly object _lock = new();
-#endif
     private readonly DbConnection _connection;
     private readonly DbTransaction _transaction;
+    private readonly IDatabaseDialect _dialect;
     private int _disposed;
     private volatile bool _isRollbackOnly;
     private string? _rollbackOnlyReason;
-    private readonly IDatabaseDialect _dialect;
 
     public TransactionContext(
         Guid transactionId,
@@ -48,12 +43,16 @@ internal sealed class TransactionContext : ITransactionContext
     /// <inheritdoc/>
     public Guid TransactionId { get; }
 
+    public DbConnection? ActiveConnection => _connection;
+
+    public DbTransaction? ActiveTransaction => _transaction;
+
     /// <inheritdoc/>
     public DbConnection Connection
     {
         get
         {
-            ObjectDisposedException.ThrowIf(_disposed == 1, this);
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) == 1, this);
             return _connection;
         }
     }
@@ -63,7 +62,7 @@ internal sealed class TransactionContext : ITransactionContext
     {
         get
         {
-            ObjectDisposedException.ThrowIf(_disposed == 1, this);
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) == 1, this);
             return _transaction;
         }
     }
@@ -92,55 +91,28 @@ internal sealed class TransactionContext : ITransactionContext
     /// <inheritdoc/>
     public bool IsRollbackOnly => _isRollbackOnly;
 
+    public string? RollbackOnlyReason => Volatile.Read(ref _rollbackOnlyReason);
+
     /// <inheritdoc/>
     public void SetRollbackOnly(string reason)
     {
+        Interlocked.CompareExchange(ref _rollbackOnlyReason, reason ?? string.Empty, null);
         _isRollbackOnly = true;
-        _rollbackOnlyReason = reason;
     }
 
     /// <inheritdoc/>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("csharpsquid", "S2077:Use a parameterized query instead of string formatting", Justification = "Savepoint identifiers cannot be parameterized in SQL syntax and the identifier is validated to contain only alphanumeric characters and underscores.")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "Savepoint name is validated as a strict alphanumeric identifier.")]
-    public async Task<ISavepoint> CreateSavepointAsync(string name, CancellationToken cancellationToken = default)
+    public Task<ISavepoint> CreateSavepointAsync(string name, CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed == 1, this);
-
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) == 1, this);
         Savepoint.ValidateName(name);
-
-        using CancellationTokenSource linkedCts = CancellationTokenSource.CreateLinkedTokenSource(CancellationToken, cancellationToken);
-        CancellationToken combinedToken = linkedCts.Token;
-
-        try
-        {
-            await Transaction.SaveAsync(name, combinedToken).ConfigureAwait(false);
-        }
-        catch (NotSupportedException)
-        {
-            // Fallback for providers not implementing DbTransaction.SaveAsync
-            string saveSql = _dialect.GetSavepointCreationSql(name);
-            try
-            {
-                await using DbCommand cmd = _connection.CreateCommand();
-                cmd.Transaction = _transaction;
-                cmd.CommandText = saveSql;
-                await cmd.ExecuteNonQueryAsync(combinedToken).ConfigureAwait(false);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                throw new NotSupportedException($"The underlying database provider '{_connection.GetType().Name}' does not support savepoints.", ex);
-            }
-        }
-
-        TransactionDiagnostics.RecordSavepointCreated();
-        return new Savepoint(Transaction, name, _dialect);
+        return PhysicalTransactionHelper.CreateSavepointCoreAsync(_connection, _transaction, _dialect, name, CancellationToken, cancellationToken);
     }
 
     /// <inheritdoc/>
     public void Enlist(ITransactionEnlistment enlistment)
     {
         ArgumentNullException.ThrowIfNull(enlistment);
-        ObjectDisposedException.ThrowIf(_disposed == 1, this);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) == 1, this);
 
         lock (_lock)
         {
@@ -148,75 +120,17 @@ internal sealed class TransactionContext : ITransactionContext
         }
     }
 
-    internal async Task ExecuteBeforeCommitHooksAsync(CancellationToken cancellationToken)
-    {
-        IReadOnlyList<ITransactionEnlistment> hooks;
-        lock (_lock)
-        {
-            hooks = _enlistments.ToArray();
-        }
+    public Task ExecuteBeforeCommitHooksAsync(CancellationToken cancellationToken) =>
+        PhysicalTransactionHelper.ExecuteBeforeCommitHooksAsync(this, Enlistments, cancellationToken);
 
-        foreach (ITransactionEnlistment hook in hooks)
-        {
-            await hook.BeforeCommitAsync(this, cancellationToken).ConfigureAwait(false);
-        }
-    }
+    public Task ExecuteAfterCommitHooksAsync(CancellationToken cancellationToken) =>
+        PhysicalTransactionHelper.ExecuteAfterCommitHooksAsync(this, Enlistments, cancellationToken);
 
-    internal async Task ExecuteAfterCommitHooksAsync(CancellationToken cancellationToken)
-    {
-        IReadOnlyList<ITransactionEnlistment> hooks;
-        lock (_lock)
-        {
-            hooks = _enlistments.ToArray();
-        }
+    public Task ExecuteAfterRollbackHooksAsync(CancellationToken cancellationToken) =>
+        PhysicalTransactionHelper.ExecuteAfterRollbackHooksAsync(this, Enlistments, cancellationToken);
 
-        foreach (ITransactionEnlistment hook in hooks)
-        {
-            await hook.AfterCommitAsync(this, cancellationToken).ConfigureAwait(false);
-        }
-    }
-
-    internal async Task ExecuteAfterRollbackHooksAsync(CancellationToken cancellationToken)
-    {
-        IReadOnlyList<ITransactionEnlistment> hooks;
-        lock (_lock)
-        {
-            hooks = _enlistments.ToArray();
-        }
-
-        foreach (ITransactionEnlistment hook in hooks)
-        {
-            try
-            {
-                await hook.AfterRollbackAsync(this, cancellationToken).ConfigureAwait(false);
-            }
-            catch
-            {
-                // Suppress secondary failures during rollback hook executions
-            }
-        }
-    }
-
-    internal async Task ExecuteOnExceptionHooksAsync(Exception exception, CancellationToken cancellationToken)
-    {
-        IReadOnlyList<ITransactionEnlistment> hooks;
-        lock (_lock)
-        {
-            hooks = _enlistments.ToArray();
-        }
-
-        foreach (ITransactionEnlistment hook in hooks)
-        {
-            try
-            {
-                await hook.OnExceptionAsync(this, exception, cancellationToken).ConfigureAwait(false);
-            }
-            catch
-            {
-                // Suppress secondary failures during exception hook executions
-            }
-        }
-    }
+    public Task ExecuteOnExceptionHooksAsync(Exception exception, CancellationToken cancellationToken) =>
+        PhysicalTransactionHelper.ExecuteOnExceptionHooksAsync(this, Enlistments, exception, cancellationToken);
 
     /// <inheritdoc/>
     public ValueTask DisposeAsync()

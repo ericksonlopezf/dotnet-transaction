@@ -2,7 +2,7 @@
 
 Thank you for your interest in contributing to `EricksonLopez.Transaction`!
 
-This repository contains the high-performance transaction boundary ecosystem for .NET 8, .NET 9, and .NET 10.
+This repository contains the high-performance transaction boundary ecosystem for .NET 10 LTS (`net10.0`).
 
 ---
 
@@ -24,11 +24,11 @@ All contributions must strictly respect our foundational architectural principle
 
 ## 🛠️ Prerequisites
 
-- **.NET 10 SDK** (or later) installed. The CI pipeline also tests against .NET 8 and .NET 9, but the .NET 10 SDK is sufficient for local development as it includes multi-targeting support.
+- **.NET 10 SDK** (`10.0.100` or later) installed.
 - **Git**.
 - **Node.js** (for `scripts/record-stryker-result.js` used in mutation testing enforcement).
 
-> **Note**: No `global.json` is committed to this repository. Any version of the .NET 10.x SDK is accepted.
+> **Note**: `global.json` pins the `.NET 10.0.100` SDK floor with `rollForward: latestFeature` and `allowPrerelease: false`.
 
 ---
 
@@ -50,7 +50,7 @@ Execute all test projects covering unit, integration, architecture, and Native A
 # Run all automated tests
 dotnet test EricksonLopez.Transaction.slnx
 
-# Run architecture rules (NetArchTest)
+# Run architecture rules (BCL System.Reflection)
 dotnet test tests/EricksonLopez.Transaction.ArchitectureTests/EricksonLopez.Transaction.ArchitectureTests.csproj
 
 # Run Native AOT trimming validation smoke test

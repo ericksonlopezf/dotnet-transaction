@@ -135,9 +135,9 @@ Both tools can share the exact same `DbConnection` and `DbTransaction`:
 await transactionManager.ExecuteAsync(async context =>
 {
     // 1. Enlist EF Core
-    dbContext.EnlistInTransaction(context);
+    await dbContext.UseTransactionAsync(context, context.CancellationToken);
     dbContext.Orders.Add(order);
-    await dbContext.SaveChangesAsync();
+    await dbContext.SaveChangesAsync(context.CancellationToken);
 
     // 2. Execute fast Dapper bulk insert on the same transaction
     await context.ExecuteAsync(

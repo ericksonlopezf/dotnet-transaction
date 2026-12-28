@@ -9,19 +9,19 @@ namespace EricksonLopez.Transaction.Exceptions;
 public sealed class TransactionRollbackException : TransactionException
 {
     /// <summary>
-    /// Initializes a new instance of the <see cref="TransactionRollbackException"/> class with a specified error message.
+    /// Creates a rollback failure exception describing why transaction teardown failed.
     /// </summary>
-    /// <param name="message">The message that describes the error.</param>
+    /// <param name="message">Diagnostic description of the rollback failure.</param>
     public TransactionRollbackException(string message)
         : base(message)
     {
     }
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="TransactionRollbackException"/> class with a specified error message and inner exception.
+    /// Creates a rollback failure exception wrapping the underlying database provider exception.
     /// </summary>
-    /// <param name="message">The error message.</param>
-    /// <param name="innerException">The underlying provider exception during rollback.</param>
+    /// <param name="message">Diagnostic description of the rollback failure.</param>
+    /// <param name="innerException">Underlying provider exception raised during rollback.</param>
     public TransactionRollbackException(string message, Exception innerException)
         : base(message, innerException)
     {

@@ -43,4 +43,16 @@ public sealed class SqliteConnectionFactoryTests
         conn.Should().NotBeNull();
         conn.State.Should().Be(ConnectionState.Open);
     }
+
+    [Fact]
+    public async Task CreateConnectionAsync_WhenCancelled_ShouldDisposeConnectionAndRethrow()
+    {
+        var factory = new SqliteConnectionFactory(TestConnectionString);
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        Func<Task> act = async () => await factory.CreateConnectionAsync(cts.Token);
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+    }
 }

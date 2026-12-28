@@ -934,4 +934,282 @@ public sealed class TransactionManagerTests
             TransactionManager.IsSuppressedHolder.Value.Should().BeFalse();
         });
     }
+
+    [Fact]
+    public async Task BeginAsync_WhenFactoryYieldsAsynchronously_ShouldStillPropagateCurrentContextToCaller()
+    {
+        var asyncFactory = new DelegateDbConnectionFactory(async ct =>
+        {
+            await Task.Yield();
+            var conn = new SqliteConnection("Data Source=:memory:");
+            await conn.OpenAsync(ct);
+            await Task.Yield();
+            return conn;
+        });
+
+        var manager = new TransactionManager(asyncFactory);
+        manager.CurrentContext.Should().BeNull();
+
+        await using (ITransaction outerTx = await manager.BeginAsync())
+        {
+            manager.CurrentContext.Should().BeSameAs(outerTx.Context);
+
+            var requireNewOptions = new TransactionOptions { NestedBehavior = NestedTransactionBehavior.RequireNew };
+            await using (ITransaction innerTx = await manager.BeginAsync(requireNewOptions))
+            {
+                innerTx.Context.Should().NotBeSameAs(outerTx.Context);
+                manager.CurrentContext.Should().BeSameAs(innerTx.Context);
+                await innerTx.CommitAsync();
+            }
+
+            manager.CurrentContext.Should().BeSameAs(outerTx.Context);
+            await outerTx.CommitAsync();
+        }
+
+        manager.CurrentContext.Should().BeNull();
+    }
+
+    private sealed class FailingInitConnection : DbConnection
+    {
+        private readonly bool _failOnOpen;
+        private readonly bool _failOnBeginTx;
+        public int DisposeAsyncCount { get; private set; }
+        public int TxDisposeAsyncCount { get; private set; }
+
+        public FailingInitConnection(bool failOnOpen, bool failOnBeginTx)
+        {
+            _failOnOpen = failOnOpen;
+            _failOnBeginTx = failOnBeginTx;
+        }
+
+        [AllowNull]
+        public override string ConnectionString { get; set; } = string.Empty;
+        public override string Database => "test";
+        public override string DataSource => "localhost";
+        public override string ServerVersion => "1.0";
+        public override ConnectionState State => _failOnOpen ? ConnectionState.Closed : ConnectionState.Open;
+        public override void ChangeDatabase(string databaseName) { }
+        public override void Close() { }
+        public override void Open() => throw new InvalidOperationException("Open failed");
+        public override Task OpenAsync(CancellationToken cancellationToken)
+            => _failOnOpen ? Task.FromException(new InvalidOperationException("OpenAsync failed")) : Task.CompletedTask;
+
+        protected override DbTransaction BeginDbTransaction(IsolationLevel isolationLevel)
+        {
+            if (_failOnBeginTx)
+            {
+                throw new InvalidOperationException("BeginTransaction failed");
+            }
+
+            return new TrackingDisposableTransaction(this, () => TxDisposeAsyncCount++);
+        }
+
+        protected override DbCommand CreateDbCommand() => new MySqlThrowingCommand();
+
+        public override ValueTask DisposeAsync()
+        {
+            DisposeAsyncCount++;
+            return base.DisposeAsync();
+        }
+    }
+
+    private sealed class TrackingDisposableTransaction : DbTransaction
+    {
+        private readonly DbConnection _conn;
+        private readonly Action _onDispose;
+
+        public TrackingDisposableTransaction(DbConnection conn, Action onDispose)
+        {
+            _conn = conn;
+            _onDispose = onDispose;
+        }
+
+        public override IsolationLevel IsolationLevel => IsolationLevel.ReadCommitted;
+        protected override DbConnection DbConnection => _conn;
+        public override void Commit() { }
+        public override void Rollback() { }
+        public override ValueTask DisposeAsync()
+        {
+            _onDispose();
+            return base.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task BeginAsync_WhenOpenOrBeginTransactionOrReadOnlyThrows_ShouldDisposeOwnedResourcesAndResetContext()
+    {
+        // 1. OpenAsync throws with OwnsConnection = true -> disposes connection
+        var connOpenFail = new FailingInitConnection(failOnOpen: true, failOnBeginTx: false);
+        var manager1 = new TransactionManager(new DelegateDbConnectionFactory(_ => ValueTask.FromResult<DbConnection>(connOpenFail)));
+        Func<Task> act1 = () => manager1.BeginAsync();
+        await act1.Should().ThrowAsync<InvalidOperationException>().WithMessage("OpenAsync failed");
+        connOpenFail.DisposeAsyncCount.Should().Be(1);
+        manager1.CurrentContext.Should().BeNull();
+
+        // 2. OpenAsync throws with OwnsConnection = false -> does NOT dispose caller-owned connection
+        var connOpenFailUnowned = new FailingInitConnection(failOnOpen: true, failOnBeginTx: false);
+        var manager2 = new TransactionManager(new DelegateDbConnectionFactory(_ => ValueTask.FromResult<DbConnection>(connOpenFailUnowned)));
+        Func<Task> act2 = () => manager2.BeginAsync(new TransactionOptions { OwnsConnection = false });
+        await act2.Should().ThrowAsync<InvalidOperationException>().WithMessage("OpenAsync failed");
+        connOpenFailUnowned.DisposeAsyncCount.Should().Be(0);
+        manager2.CurrentContext.Should().BeNull();
+
+        // 3. BeginTransactionAsync throws with OwnsConnection = true -> disposes connection
+        var connBeginTxFail = new FailingInitConnection(failOnOpen: false, failOnBeginTx: true);
+        var managerBeginFail = new TransactionManager(new DelegateDbConnectionFactory(_ => ValueTask.FromResult<DbConnection>(connBeginTxFail)));
+        Func<Task> actBeginFail = () => managerBeginFail.BeginAsync();
+        await actBeginFail.Should().ThrowAsync<InvalidOperationException>().WithMessage("BeginTransaction failed");
+        connBeginTxFail.DisposeAsyncCount.Should().Be(1);
+        managerBeginFail.CurrentContext.Should().BeNull();
+
+        // 4. ApplyReadOnlyModeAsync throws -> disposes both transaction and owned connection
+        var connReadOnlyFail = new FailingInitConnection(failOnOpen: false, failOnBeginTx: false);
+        var throwingDialect = new ThrowingReadOnlyDialect();
+        var manager3 = new TransactionManager(new DelegateDbConnectionFactory(_ => ValueTask.FromResult<DbConnection>(connReadOnlyFail)), dialects: [throwingDialect]);
+        Func<Task> act3 = () => manager3.BeginAsync(new TransactionOptions { ReadOnly = true });
+        await act3.Should().ThrowAsync<InvalidOperationException>().WithMessage("ReadOnly dialect failed");
+        connReadOnlyFail.TxDisposeAsyncCount.Should().Be(1);
+        connReadOnlyFail.DisposeAsyncCount.Should().Be(1);
+        manager3.CurrentContext.Should().BeNull();
+    }
+
+    private sealed class ThrowingReadOnlyDialect : IDatabaseDialect
+    {
+        public bool CanHandle(DbConnection connection) => true;
+        public Task ApplyReadOnlyModeAsync(DbConnection connection, DbTransaction transaction, CancellationToken cancellationToken = default)
+            => Task.FromException(new InvalidOperationException("ReadOnly dialect failed"));
+        public string GetSavepointCreationSql(string savepointName) => $"SAVEPOINT {savepointName};";
+        public string GetSavepointRollbackSql(string savepointName) => $"ROLLBACK TO SAVEPOINT {savepointName};";
+        public string? GetSavepointReleaseSql(string savepointName) => $"RELEASE SAVEPOINT {savepointName};";
+    }
+
+    [Fact]
+    public async Task OwnsConnectionFalse_WhenTransactionDisposes_ShouldKeepConnectionOpenForSubsequentTransactions()
+    {
+        await using var sharedConnection = new SqliteConnection("Data Source=:memory:");
+        await sharedConnection.OpenAsync();
+
+        var factory = new DelegateDbConnectionFactory(() => sharedConnection);
+        var manager = new TransactionManager(factory);
+        var options = new TransactionOptions { OwnsConnection = false };
+
+        await manager.ExecuteAsync(async ctx =>
+        {
+            await using var cmd = ctx.Connection.CreateCommand();
+            cmd.Transaction = ctx.Transaction;
+            cmd.CommandText = "CREATE TABLE items (id INT PRIMARY KEY); INSERT INTO items VALUES (1);";
+            await cmd.ExecuteNonQueryAsync();
+        }, options);
+
+        sharedConnection.State.Should().Be(ConnectionState.Open);
+
+        long count = await manager.ExecuteAsync(async ctx =>
+        {
+            await using var cmd = ctx.Connection.CreateCommand();
+            cmd.Transaction = ctx.Transaction;
+            cmd.CommandText = "SELECT COUNT(*) FROM items;";
+            return (long)(await cmd.ExecuteScalarAsync())!;
+        }, options);
+
+        count.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_WhenTimeoutExpiresDuringOperationThatIgnoresToken_ShouldThrowTransactionTimeoutExceptionBeforeCommit()
+    {
+        var manager = new TransactionManager(_connectionFactory);
+        var options = TransactionOptions.WithTimeout(TimeSpan.FromMilliseconds(20));
+
+        static async Task WaitUntilTimeoutFiresWithoutPropagatingAsync(ITransactionManager txManager)
+        {
+            CancellationToken scopeToken = txManager.CurrentContext!.CancellationToken;
+            try
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(500), scopeToken);
+            }
+            catch (OperationCanceledException) when (scopeToken.IsCancellationRequested)
+            {
+                // Intentionally swallow cancellation to simulate a non-cooperative operation returning normally.
+            }
+        }
+
+        Func<Task> act1 = () => manager.ExecuteAsync(async _ =>
+        {
+            await WaitUntilTimeoutFiresWithoutPropagatingAsync(manager);
+        }, options);
+
+        Func<Task> act2 = () => manager.ExecuteAsync(async () =>
+        {
+            await WaitUntilTimeoutFiresWithoutPropagatingAsync(manager);
+        }, options);
+
+        Func<Task> act3 = () => manager.ExecuteAsync(async _ =>
+        {
+            await WaitUntilTimeoutFiresWithoutPropagatingAsync(manager);
+            return 1;
+        }, options);
+
+        Func<Task> act4 = () => manager.ExecuteAsync(async () =>
+        {
+            await WaitUntilTimeoutFiresWithoutPropagatingAsync(manager);
+            return 1;
+        }, options);
+
+        await act1.Should().ThrowAsync<TransactionTimeoutException>();
+        await act2.Should().ThrowAsync<TransactionTimeoutException>();
+        await act3.Should().ThrowAsync<TransactionTimeoutException>();
+        await act4.Should().ThrowAsync<TransactionTimeoutException>();
+    }
+
+    private sealed class AsyncContextObservingEnlistment : ITransactionEnlistment
+    {
+        private readonly ITransactionManager _manager;
+        public ITransactionContext? ObservedContextDuringAfterRollback { get; private set; }
+
+        public AsyncContextObservingEnlistment(ITransactionManager manager) => _manager = manager;
+
+        public async Task AfterRollbackAsync(ITransactionContext context, CancellationToken cancellationToken = default)
+        {
+            await Task.Yield();
+            ObservedContextDuringAfterRollback = _manager.CurrentContext;
+        }
+    }
+
+    [Fact]
+    public async Task BeginAsync_WhenDisposedUncommittedWithAsyncEnlistment_ShouldPreserveCurrentContextUntilInnerDisposeCompletes()
+    {
+        var manager = new TransactionManager(_connectionFactory);
+        var observer = new AsyncContextObservingEnlistment(manager);
+        ITransactionContext? txContext;
+
+        await using (ITransaction tx = await manager.BeginAsync())
+        {
+            txContext = tx.Context;
+            tx.Context.Enlist(observer);
+        }
+
+        observer.ObservedContextDuringAfterRollback.Should().BeSameAs(txContext);
+        manager.CurrentContext.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task BeginAsync_WhenOuterDisposedBeforeInnerSavepointScope_ShouldNotReturnDisposedContext()
+    {
+        var manager = new TransactionManager(_connectionFactory);
+
+        ITransaction outer = await manager.BeginAsync();
+        ITransaction inner = await manager.BeginAsync(new TransactionOptions { NestedBehavior = NestedTransactionBehavior.UseSavepoint });
+
+        manager.CurrentContext.Should().BeSameAs(outer.Context);
+
+        // Dispose outer before inner (out-of-order manual disposal)
+        await outer.DisposeAsync();
+        outer.Context.State.Should().Be(TransactionState.Disposed);
+
+        // CurrentContext must not return a Disposed context
+        manager.CurrentContext.Should().BeNull();
+
+        await inner.DisposeAsync();
+        manager.CurrentContext.Should().BeNull();
+    }
 }

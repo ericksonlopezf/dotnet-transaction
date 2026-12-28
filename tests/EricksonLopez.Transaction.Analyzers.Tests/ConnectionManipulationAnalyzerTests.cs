@@ -104,9 +104,13 @@ namespace TestNamespace
 
     [Theory]
     [InlineData("Close", "Close()")]
+    [InlineData("CloseAsync", "CloseAsync()")]
+    [InlineData("Open", "Open()")]
+    [InlineData("OpenAsync", "OpenAsync()")]
     [InlineData("Dispose", "Dispose()")]
     [InlineData("DisposeAsync", "DisposeAsync()")]
     [InlineData("ChangeDatabase", "ChangeDatabase(\"test\")")]
+    [InlineData("ChangeDatabaseAsync", "ChangeDatabaseAsync(\"test\")")]
     [InlineData("BeginTransaction", "BeginTransaction()")]
     [InlineData("BeginTransactionAsync", "BeginTransactionAsync()")]
     public async Task DangerousMethods_ShouldTriggerError(string methodName, string invocationCall)
@@ -135,21 +139,129 @@ namespace TestNamespace
         await CSharpAnalyzerVerifier<ConnectionManipulationAnalyzer, DefaultVerifier>.VerifyAnalyzerAsync(test, expected);
     }
 
+    [Theory]
+    [InlineData("Commit", "Commit()")]
+    [InlineData("CommitAsync", "CommitAsync()")]
+    [InlineData("Rollback", "Rollback()")]
+    [InlineData("RollbackAsync", "RollbackAsync()")]
+    [InlineData("Dispose", "Dispose()")]
+    [InlineData("DisposeAsync", "DisposeAsync()")]
+    public async Task DirectTransactionManipulation_ShouldTriggerError(string methodName, string invocationCall)
+    {
+        var test = $@"
+using System;
+using System.Data.Common;
+using EricksonLopez.Transaction;
+
+namespace TestNamespace
+{{
+    class TestClass
+    {{
+        public void TestMethod(ITransactionContext context)
+        {{
+            context.Transaction.{{|#0:{methodName}|}}({invocationCall.Substring(methodName.Length + 1)};
+        }}
+    }}
+}}
+" + GetStubs();
+
+        var expected = new DiagnosticResult(ConnectionManipulationAnalyzer.DiagnosticId, DiagnosticSeverity.Error)
+            .WithLocation(0)
+            .WithArguments(methodName);
+
+        await CSharpAnalyzerVerifier<ConnectionManipulationAnalyzer, DefaultVerifier>.VerifyAnalyzerAsync(test, expected);
+    }
+
+    [Fact]
+    public async Task BypassVectors_NullConditional_Deferred_ConcreteType_Aliasing_And_Using_ShouldAllTriggerError()
+    {
+        var test = @"
+using System;
+using System.Data.Common;
+using System.Threading.Tasks;
+using EricksonLopez.Transaction;
+
+namespace TestNamespace
+{
+    class ConcreteContext : ITransactionContext
+    {
+        public DbConnection Connection => null!;
+        public DbTransaction Transaction => null!;
+    }
+
+    class TestClass
+    {
+        public async Task TestMethod(ITransactionContext ctx, IDeferredTransactionContext deferred, ConcreteContext concrete)
+        {
+            ctx.Connection?.{|#0:Close|}();
+            deferred.ActiveConnection?.{|#1:CloseAsync|}();
+            deferred.ActiveTransaction?.{|#2:CommitAsync|}();
+            concrete.Connection.{|#3:Open|}();
+
+            var aliasedConn = ((DbConnection)ctx.Connection!);
+            aliasedConn.{|#4:Dispose|}();
+
+            DbTransaction tx;
+            tx = ctx.Transaction;
+            await tx.{|#5:RollbackAsync|}();
+
+            using var u1 = {|#6:ctx.Connection|};
+            await using ({|#7:ctx.Transaction|})
+            {
+            }
+            using (var u2 = {|#8:deferred.ActiveConnection|})
+            {
+            }
+        }
+    }
+}
+" + GetStubs();
+
+        var expected = new[]
+        {
+            new DiagnosticResult(ConnectionManipulationAnalyzer.DiagnosticId, DiagnosticSeverity.Error).WithLocation(0).WithArguments("Close"),
+            new DiagnosticResult(ConnectionManipulationAnalyzer.DiagnosticId, DiagnosticSeverity.Error).WithLocation(1).WithArguments("CloseAsync"),
+            new DiagnosticResult(ConnectionManipulationAnalyzer.DiagnosticId, DiagnosticSeverity.Error).WithLocation(2).WithArguments("CommitAsync"),
+            new DiagnosticResult(ConnectionManipulationAnalyzer.DiagnosticId, DiagnosticSeverity.Error).WithLocation(3).WithArguments("Open"),
+            new DiagnosticResult(ConnectionManipulationAnalyzer.DiagnosticId, DiagnosticSeverity.Error).WithLocation(4).WithArguments("Dispose"),
+            new DiagnosticResult(ConnectionManipulationAnalyzer.DiagnosticId, DiagnosticSeverity.Error).WithLocation(5).WithArguments("RollbackAsync"),
+            new DiagnosticResult(ConnectionManipulationAnalyzer.DiagnosticId, DiagnosticSeverity.Error).WithLocation(6).WithArguments("Dispose"),
+            new DiagnosticResult(ConnectionManipulationAnalyzer.DiagnosticId, DiagnosticSeverity.Error).WithLocation(7).WithArguments("DisposeAsync"),
+            new DiagnosticResult(ConnectionManipulationAnalyzer.DiagnosticId, DiagnosticSeverity.Error).WithLocation(8).WithArguments("Dispose")
+        };
+
+        await CSharpAnalyzerVerifier<ConnectionManipulationAnalyzer, DefaultVerifier>.VerifyAnalyzerAsync(test, expected);
+    }
+
     private static string GetStubs()
     {
         return @"
 namespace System.Data.Common
 {
-    public abstract class DbConnection : IDisposable
+    public abstract class DbConnection : System.IDisposable, System.IAsyncDisposable
     {
         public virtual string State => ""Open"";
         public virtual void Close() { }
+        public virtual System.Threading.Tasks.Task CloseAsync() => System.Threading.Tasks.Task.CompletedTask;
+        public virtual void Open() { }
+        public virtual System.Threading.Tasks.Task OpenAsync() => System.Threading.Tasks.Task.CompletedTask;
         public virtual void Dispose() { }
         public virtual System.Threading.Tasks.ValueTask DisposeAsync() => default;
         public virtual void ChangeDatabase(string databaseName) { }
-        public virtual object BeginTransaction() => null;
-        public virtual System.Threading.Tasks.ValueTask<object> BeginTransactionAsync() => default;
-        public virtual object CreateCommand() => null;
+        public virtual System.Threading.Tasks.Task ChangeDatabaseAsync(string databaseName) => System.Threading.Tasks.Task.CompletedTask;
+        public virtual DbTransaction BeginTransaction() => null!;
+        public virtual System.Threading.Tasks.ValueTask<DbTransaction> BeginTransactionAsync() => default;
+        public virtual object CreateCommand() => null!;
+    }
+
+    public abstract class DbTransaction : System.IDisposable, System.IAsyncDisposable
+    {
+        public virtual void Commit() { }
+        public virtual System.Threading.Tasks.Task CommitAsync() => System.Threading.Tasks.Task.CompletedTask;
+        public virtual void Rollback() { }
+        public virtual System.Threading.Tasks.Task RollbackAsync() => System.Threading.Tasks.Task.CompletedTask;
+        public virtual void Dispose() { }
+        public virtual System.Threading.Tasks.ValueTask DisposeAsync() => default;
     }
 }
 namespace Custom
@@ -171,6 +283,13 @@ namespace EricksonLopez.Transaction
     public interface ITransactionContext
     {
         System.Data.Common.DbConnection Connection { get; }
+        System.Data.Common.DbTransaction Transaction { get; }
+    }
+
+    public interface IDeferredTransactionContext : ITransactionContext
+    {
+        System.Data.Common.DbConnection? ActiveConnection { get; }
+        System.Data.Common.DbTransaction? ActiveTransaction { get; }
     }
 }";
     }

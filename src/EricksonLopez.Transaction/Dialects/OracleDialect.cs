@@ -16,20 +16,16 @@ internal sealed class OracleDialect : IDatabaseDialect
 
     public async Task ApplyReadOnlyModeAsync(DbConnection connection, DbTransaction transaction, CancellationToken cancellationToken = default)
     {
-        try
+        DbCommand cmd = connection.CreateCommand();
+        await using (cmd.ConfigureAwait(false))
         {
-            await using DbCommand cmd = connection.CreateCommand();
             cmd.Transaction = transaction;
-            cmd.CommandText = "SET TRANSACTION READ ONLY;";
+            cmd.CommandText = "SET TRANSACTION READ ONLY";
             await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch
-        {
-            // Silently ignore if not supported by driver in current state
         }
     }
 
-    public string GetSavepointCreationSql(string savepointName) => $"SAVEPOINT {savepointName};";
-    public string GetSavepointRollbackSql(string savepointName) => $"ROLLBACK TO SAVEPOINT {savepointName};";
+    public string GetSavepointCreationSql(string savepointName) => $"SAVEPOINT {savepointName}";
+    public string GetSavepointRollbackSql(string savepointName) => $"ROLLBACK TO SAVEPOINT {savepointName}";
     public string? GetSavepointReleaseSql(string savepointName) => null; // Oracle does not support RELEASE SAVEPOINT
 }

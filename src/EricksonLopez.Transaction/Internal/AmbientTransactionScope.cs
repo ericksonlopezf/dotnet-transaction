@@ -12,7 +12,7 @@ internal sealed class AmbientTransactionScope : ITransaction
 {
     private readonly ITransaction _innerTransaction;
     private readonly ITransactionContext? _previousContext;
-    private readonly AsyncLocal<ITransactionContext?> _ambientContextHolder;
+    private readonly AsyncLocal<ITransactionContext?>? _ambientContextHolder;
     private readonly Action? _onDisposed;
     private int _disposed;
 
@@ -27,8 +27,15 @@ internal sealed class AmbientTransactionScope : ITransaction
         _ambientContextHolder = ambientContextHolder ?? throw new ArgumentNullException(nameof(ambientContextHolder));
         _onDisposed = onDisposed;
 
-        // Set the active transaction context as ambient
         _ambientContextHolder.Value = _innerTransaction.Context;
+    }
+
+    internal AmbientTransactionScope(
+        ITransaction innerTransaction,
+        Action onDisposed)
+    {
+        _innerTransaction = innerTransaction ?? throw new ArgumentNullException(nameof(innerTransaction));
+        _onDisposed = onDisposed;
     }
 
     /// <inheritdoc/>
@@ -69,8 +76,45 @@ internal sealed class AmbientTransactionScope : ITransaction
             return ValueTask.CompletedTask;
         }
 
-        _ambientContextHolder.Value = _previousContext;
+        ValueTask disposeTask;
+        try
+        {
+            disposeTask = _innerTransaction.DisposeAsync();
+        }
+        catch
+        {
+            RestoreAmbient();
+            throw;
+        }
+
+        if (disposeTask.IsCompleted)
+        {
+            RestoreAmbient();
+            return disposeTask;
+        }
+
+        return CompleteDisposeAsync(disposeTask);
+    }
+
+    private async ValueTask CompleteDisposeAsync(ValueTask disposeTask)
+    {
+        try
+        {
+            await disposeTask.ConfigureAwait(false);
+        }
+        finally
+        {
+            RestoreAmbient();
+        }
+    }
+
+    private void RestoreAmbient()
+    {
+        if (_ambientContextHolder is not null)
+        {
+            _ambientContextHolder.Value = _previousContext;
+        }
+
         _onDisposed?.Invoke();
-        return _innerTransaction.DisposeAsync();
     }
 }

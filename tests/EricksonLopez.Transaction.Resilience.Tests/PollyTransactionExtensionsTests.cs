@@ -103,4 +103,74 @@ public sealed class PollyTransactionExtensionsTests
             policy.Execute(() => throw nonAmbiguousEx);
         });
     }
+
+    [Fact]
+    public async System.Threading.Tasks.Task HandleAmbiguousCommit_PollyV8PredicateBuilder_HandlesOnlyAmbiguousCommits()
+    {
+        PredicateBuilder nullBuilder = null!;
+        Assert.Throws<ArgumentNullException>(() => nullBuilder.HandleAmbiguousCommit());
+
+        PredicateBuilder<int> nullTypedBuilder = null!;
+        Assert.Throws<ArgumentNullException>(() => nullTypedBuilder.HandleAmbiguousCommit());
+
+        var untypedPipeline = new ResiliencePipelineBuilder()
+            .AddRetry(new Polly.Retry.RetryStrategyOptions
+            {
+                ShouldHandle = new PredicateBuilder().HandleAmbiguousCommit(),
+                MaxRetryAttempts = 1,
+                Delay = TimeSpan.Zero
+            })
+            .Build();
+
+        int attempts = 0;
+        await untypedPipeline.ExecuteAsync(_ =>
+        {
+            attempts++;
+            if (attempts == 1)
+            {
+                throw new TransactionCommitException("Ambiguous", isAmbiguous: true);
+            }
+
+            return System.Threading.Tasks.ValueTask.CompletedTask;
+        });
+        Assert.Equal(2, attempts);
+
+        await Assert.ThrowsAsync<TransactionCommitException>(async () =>
+        {
+            await untypedPipeline.ExecuteAsync(_ => throw new TransactionCommitException("Not ambiguous", isAmbiguous: false));
+        });
+
+        var typedPipeline = new ResiliencePipelineBuilder<int>()
+            .AddRetry(new Polly.Retry.RetryStrategyOptions<int>
+            {
+                ShouldHandle = new PredicateBuilder<int>().HandleAmbiguousCommit(),
+                MaxRetryAttempts = 1,
+                Delay = TimeSpan.Zero
+            })
+            .Build();
+
+        int typedAttempts = 0;
+        int result = await typedPipeline.ExecuteAsync(_ =>
+        {
+            typedAttempts++;
+            if (typedAttempts == 1)
+            {
+                throw new TransactionCommitException("Ambiguous", isAmbiguous: true);
+            }
+
+            return System.Threading.Tasks.ValueTask.FromResult(42);
+        });
+        Assert.Equal(42, result);
+        Assert.Equal(2, typedAttempts);
+
+        await Assert.ThrowsAsync<TransactionCommitException>(async () =>
+        {
+            await typedPipeline.ExecuteAsync(
+                (Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<int>>)(_ =>
+                    throw new TransactionCommitException("Typed not ambiguous", isAmbiguous: false)));
+        });
+
+        _ = new PredicateBuilder().HandleAmbiguousCommit();
+        _ = new PredicateBuilder<int>().HandleAmbiguousCommit();
+    }
 }

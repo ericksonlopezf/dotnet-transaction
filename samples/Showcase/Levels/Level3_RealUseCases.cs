@@ -9,10 +9,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace EricksonLopez.Transaction.Showcase.Levels;
 
-/// <summary>
-/// Level 03: Real-World Business Use Cases &amp; Explicit Lifecycles.
-/// Demonstrates multi-repository coordination and explicit transaction control with BeginAsync.
-/// </summary>
 public sealed class Level3_RealUseCases : ILevel
 {
     public int LevelNumber => 3;
@@ -96,9 +92,6 @@ public sealed class Level3_RealUseCases : ILevel
 
             Console.WriteLine("  -> Simulating payment authorization decline...");
             throw new InvalidOperationException("Payment declined: Insufficient credit limit.");
-
-            // CommitAsync is never reached
-            // await tx.CommitAsync(cancellationToken);
         }
         catch (InvalidOperationException ex)
         {

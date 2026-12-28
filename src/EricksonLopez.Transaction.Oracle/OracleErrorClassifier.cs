@@ -1,5 +1,6 @@
 // Copyright © Erickson Lopez. MIT License.
 using System;
+using EricksonLopez.Transaction.Exceptions;
 using Oracle.ManagedDataAccess.Client;
 
 namespace EricksonLopez.Transaction.Oracle;
@@ -9,8 +10,9 @@ namespace EricksonLopez.Transaction.Oracle;
 /// </summary>
 public static class OracleErrorClassifier
 {
-    private const int DeadlockErrorNumber = 60;              // ORA-00060: deadlock detected while waiting for resource
-    private const int SerializationFailureErrorNumber = 8177; // ORA-08177: can't serialize access for this transaction
+    private const int DeadlockErrorNumber = 60;                    // ORA-00060: deadlock detected while waiting for resource
+    private const int SerializationFailureErrorNumber = 8177;      // ORA-08177: can't serialize access for this transaction
+    private const int ResourceBusyWaitTimeoutErrorNumber = 30006;  // ORA-30006: resource busy; acquire with WAIT timeout expired
 
     /// <summary>
     /// Determines whether the specified exception represents an Oracle deadlock (ORA-00060).
@@ -55,15 +57,24 @@ public static class OracleErrorClassifier
     /// <summary>
     /// Determines whether the specified exception represents a transient failure suitable for retry.
     /// </summary>
+    /// <remarks>
+    /// Never classifies <see cref="TransactionCommitException"/> with <see cref="TransactionCommitException.IsAmbiguous"/> == <see langword="true"/>
+    /// or <see cref="TransactionPostCommitException"/> as transient, preventing blind retries after a commit was already dispatched.
+    /// </remarks>
     /// <param name="exception">The exception to inspect, or <see langword="null"/>.</param>
     /// <returns><see langword="true"/> if the exception represents a transient failure; otherwise, <see langword="false"/>.</returns>
     public static bool IsTransient(Exception? exception)
     {
-        if (exception is null)
+        if (exception is null || IsNonRetriableTransactionOutcome(exception))
         {
             return false;
         }
 
+        return IsTransientCore(exception);
+    }
+
+    private static bool IsTransientCore(Exception exception)
+    {
         if (IsDeadlock(exception) || IsSerializationFailure(exception))
         {
             return true;
@@ -73,6 +84,7 @@ public static class OracleErrorClassifier
         {
             return oracleEx.Number switch
             {
+                ResourceBusyWaitTimeoutErrorNumber => true,
                 12541 => true, // TNS:no listener
                 12543 => true, // TNS:destination host unreachable
                 12170 => true, // TNS:Connect timeout occurred
@@ -88,6 +100,33 @@ public static class OracleErrorClassifier
             return true;
         }
 
-        return exception.InnerException is not null && IsTransient(exception.InnerException);
+        return exception.InnerException is not null && IsTransientCore(exception.InnerException);
+    }
+
+    private static bool IsNonRetriableTransactionOutcome(Exception? exception)
+    {
+        while (exception is not null)
+        {
+            if (exception is TransactionCommitException { IsAmbiguous: true } ||
+                exception is TransactionPostCommitException)
+            {
+                return true;
+            }
+
+            if (exception is AggregateException aggregate)
+            {
+                foreach (Exception inner in aggregate.InnerExceptions)
+                {
+                    if (IsNonRetriableTransactionOutcome(inner))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            exception = exception.InnerException;
+        }
+
+        return false;
     }
 }

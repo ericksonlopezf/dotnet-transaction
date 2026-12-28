@@ -20,8 +20,9 @@ Use [GitHub Issues](https://github.com/ericksonlopezf/dotnet-transaction/issues)
 *Note: For security vulnerabilities, please refer to [SECURITY.md](SECURITY.md).*
 
 ### 3. Documentation & Showcase
+- **Official Portal**: Browse [`https://ericksonlopez.dev/libraries/transaction/`](https://ericksonlopez.dev/libraries/transaction/) for the library landing page, conceptual guides, and API reference.
 - **Documentation**: Browse [`docs/`](docs/) for architectural specifications, package references, and CI/CD quality standards.
-- **Showcase**: Run `dotnet run --project samples/Showcase/EricksonLopez.Transaction.Showcase.csproj --framework net10.0 -- --all` for 11 executable code levels demonstrating all public APIs.
+- **Showcase**: Run `dotnet run --project samples/Showcase/EricksonLopez.Transaction.Showcase.csproj --framework net10.0 -- --all` for 12 executable code levels (Levels 00 to 11) demonstrating all public APIs.
 
 ---
 

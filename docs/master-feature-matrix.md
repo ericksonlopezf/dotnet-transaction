@@ -13,7 +13,7 @@ This document provides a comprehensive technical reference detailing transaction
 | **MySQL** | `EricksonLopez.Transaction.MySql` | `SAVEPOINT sp_name` | `ROLLBACK TO SAVEPOINT sp_name` | `RELEASE SAVEPOINT sp_name` | `RepeatableRead` | `MySqlErrorClassifier` |
 | **MariaDB** | `EricksonLopez.Transaction.MariaDb` | `SAVEPOINT sp_name` | `ROLLBACK TO SAVEPOINT sp_name` | `RELEASE SAVEPOINT sp_name` | `RepeatableRead` | `MariaDbErrorClassifier` |
 | **Oracle** | `EricksonLopez.Transaction.Oracle` | `SAVEPOINT sp_name` | `ROLLBACK TO SAVEPOINT sp_name` | N/A (Implicit release) | `ReadCommitted` | `OracleErrorClassifier` |
-| **SQLite** | `EricksonLopez.Transaction.Sqlite` | `SAVEPOINT sp_name` | `ROLLBACK TO sp_name` | `RELEASE sp_name` | `Serializable` | `SqliteErrorClassifier` |
+| **SQLite** | `EricksonLopez.Transaction.Sqlite` | `SAVEPOINT sp_name` | `ROLLBACK TO SAVEPOINT sp_name` | `RELEASE SAVEPOINT sp_name` | `Serializable` | `SqliteErrorClassifier` |
 
 ---
 
@@ -32,12 +32,12 @@ This document provides a comprehensive technical reference detailing transaction
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Active : BeginAsync
-    Active --> Committed : CommitAsync
-    Active --> RolledBack : RollbackAsync
-    Active --> Disposed : DisposeAsync (Auto-rollback if Active)
-    Committed --> Disposed : DisposeAsync
-    RolledBack --> Disposed : DisposeAsync
+    [*] --> Active : "BeginAsync"
+    Active --> Committed : "CommitAsync"
+    Active --> RolledBack : "RollbackAsync"
+    Active --> Disposed : "DisposeAsync (Auto-rollback if Active)"
+    Committed --> Disposed : "DisposeAsync"
+    RolledBack --> Disposed : "DisposeAsync"
 ```
 
 | State (`TransactionState`) | Transitions Allowed | Auto-Rollback on Dispose | Can Execute Queries |
@@ -57,7 +57,7 @@ stateDiagram-v2
 | :--- | :--- | :--- | :--- |
 | **Dapper** | `EricksonLopez.Transaction.Dapper` | `TransactionDapperExtensions` | Zero-allocation pass-through of `DbConnection` and `DbTransaction` |
 | **EricksonLopez.Result** | `EricksonLopez.Transaction.Result` | `TransactionResultExtensions` | Automatic rollback when delegate returns `Result.Failure` without exception overhead |
-| **EricksonLopez.Mediator** | `EricksonLopez.Transaction.Mediator` | `TransactionPipelineBehavior` | Declarative `[Transactional]` and AOT-safe `ITransactionalCommandOptions` command pipeline wrapper |
+| **EricksonLopez.Mediator** | `EricksonLopez.Transaction.Mediator` | `TransactionPipelineBehavior` | Passive `[Transactional]` metadata marker (`ADR-032`) and runtime AOT-safe `ITransactionalCommandOptions` command wrapper |
 | **Entity Framework Core** | `EricksonLopez.Transaction.EntityFrameworkCore` | `DbContextTransactionExtensions` | Enlists EF Core `DbContext` in active `ITransactionContext` via `UseTransactionAsync` |
 | **Polly Resilience** | `EricksonLopez.Transaction.Resilience` | `PollyTransactionExtensions` | Extends Polly `PolicyBuilder` with `HandleAmbiguousCommit()` for idempotent retry policies |
 | **Roslyn Static Analysis** | `EricksonLopez.Transaction.Analyzers` | `ConnectionManipulationAnalyzer` | Compile-time diagnostic `ELT001` preventing manual disposal or mutation of `context.Connection` |

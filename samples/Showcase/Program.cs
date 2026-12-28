@@ -1,5 +1,6 @@
 // Copyright © Erickson Lopez. MIT License.
 using System;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -22,17 +23,20 @@ public static class Program
         new Level7_Scalability(),
         new Level8_Customization(),
         new Level9_Extensions(),
-        new Level10_EnterpriseArchitecture()
+        new Level10_EnterpriseArchitecture(),
+        new Level11_ComprehensiveCoverage()
     ];
 
     public static async Task<int> Main(string[] args)
     {
+        Console.OutputEncoding = System.Text.Encoding.UTF8;
         var services = new ServiceCollection();
         using ServiceProvider serviceProvider = services.BuildServiceProvider();
 
         if (args.Length > 0)
         {
-            if (args.Contains("--all", StringComparer.OrdinalIgnoreCase))
+            if (args.Contains("--all", StringComparer.OrdinalIgnoreCase) ||
+                args.Contains("-a", StringComparer.OrdinalIgnoreCase))
             {
                 return await RunAllLevelsAsync(serviceProvider);
             }
@@ -64,12 +68,16 @@ public static class Program
         Console.WriteLine($"Executing all {Levels.Length} Showcase Levels in batch mode...\n");
         Console.ResetColor();
 
+        var totalStopwatch = Stopwatch.StartNew();
         int passed = 0;
         foreach (ILevel level in Levels)
         {
+            var levelStopwatch = Stopwatch.StartNew();
             try
             {
                 await level.RunAsync(serviceProvider, CancellationToken.None);
+                levelStopwatch.Stop();
+                Console.WriteLine($"[PASS] Level {level.LevelNumber:D2} completed in {levelStopwatch.ElapsedMilliseconds}ms.");
                 passed++;
             }
             catch (Exception ex)
@@ -82,9 +90,10 @@ public static class Program
             }
         }
 
+        totalStopwatch.Stop();
         Console.ForegroundColor = ConsoleColor.Green;
         Console.WriteLine("================================================================================");
-        Console.WriteLine($"  SHOWCASE AUDIT COMPLETE: {passed}/{Levels.Length} LEVELS EXECUTED SUCCESSFULLY (100%)");
+        Console.WriteLine($"  SHOWCASE AUDIT COMPLETE: {passed}/{Levels.Length} LEVELS EXECUTED SUCCESSFULLY IN {totalStopwatch.ElapsedMilliseconds}ms (100%)");
         Console.WriteLine("================================================================================\n");
         Console.ResetColor();
 
@@ -93,6 +102,12 @@ public static class Program
 
     private static async Task<int> RunInteractiveMenuAsync(IServiceProvider serviceProvider)
     {
+        if (Console.IsInputRedirected)
+        {
+            Console.WriteLine("Non-interactive input detected without --all (-a) or --level <n>; running all levels autonomously.");
+            return await RunAllLevelsAsync(serviceProvider);
+        }
+
         while (true)
         {
             PrintBanner();
@@ -113,27 +128,28 @@ public static class Program
             Console.WriteLine(" [Q]  Quit Showcase\n");
 
             Console.ForegroundColor = ConsoleColor.White;
-            Console.Write("Select an option (0-10, A, Q): ");
+            Console.Write("Select an option (0-11, A, Q): ");
             Console.ResetColor();
 
             string? input = Console.ReadLine()?.Trim();
-            if (string.IsNullOrEmpty(input))
-            {
-                continue;
-            }
-
-            if (input.Equals("Q", StringComparison.OrdinalIgnoreCase))
+            if (input is null || input.Equals("Q", StringComparison.OrdinalIgnoreCase))
             {
                 Console.WriteLine("Exiting Showcase.");
                 return 0;
+            }
+
+            if (input.Length == 0)
+            {
+                continue;
             }
 
             if (input.Equals("A", StringComparison.OrdinalIgnoreCase))
             {
                 int exitCode = await RunAllLevelsAsync(serviceProvider);
                 if (exitCode != 0) return exitCode;
+                if (Console.IsInputRedirected) return 0;
                 Console.WriteLine("Press Enter to return to menu...");
-                Console.ReadLine();
+                if (Console.ReadLine() is null) return 0;
                 continue;
             }
 
@@ -144,8 +160,9 @@ public static class Program
                 {
                     SafeClear();
                     await targetLevel.RunAsync(serviceProvider, CancellationToken.None);
+                    if (Console.IsInputRedirected) return 0;
                     Console.WriteLine("Press Enter to return to menu...");
-                    Console.ReadLine();
+                    if (Console.ReadLine() is null) return 0;
                     continue;
                 }
             }
@@ -164,7 +181,7 @@ public static class Program
         Console.WriteLine("""
 ================================================================================
   EricksonLopez.Transaction — Official Showcase & Executable Reference
-  Version 2.0.0 | .NET 10.0 | C# 14 | Native AOT Ready
+  Version 3.1.0 | .NET 10.0 | C# 14 | Native AOT Ready
 ================================================================================
 """);
         Console.ResetColor();
@@ -174,7 +191,7 @@ public static class Program
     {
         try
         {
-            if (!Console.IsOutputRedirected && !Console.IsInputRedirected)
+            if (!Console.IsOutputRedirected)
             {
                 Console.Clear();
             }

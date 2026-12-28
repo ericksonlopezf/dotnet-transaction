@@ -1,12 +1,12 @@
 # Level 04: Dapper Extensions & Result<T> Monad Integration
 
-> **Level:** 04 | **Category:** Integration | **Executable Reference:** [`Level4_AdvancedIntegration.cs`](file:///d:/DevData/ericksonlopez.dev/dotnet-transaction/samples/Showcase/Levels/Level4_AdvancedIntegration.cs)
+> **Level:** 04 | **Category:** Integration | **Executable Reference:** [`Level4_AdvancedIntegration.cs`](../../samples/Showcase/Levels/Level4_AdvancedIntegration.cs)
 
 ---
 
 ## 1. High-Performance Dapper Extension Methods
 
-The `EricksonLopez.Transaction.Dapper` package adds fluent extensions directly onto [`ITransactionContext`](file:///d:/DevData/ericksonlopez.dev/dotnet-transaction/src/EricksonLopez.Transaction.Abstractions/ITransactionContext.cs), automatically binding the active `DbConnection`, `DbTransaction`, and `CancellationToken`:
+The `EricksonLopez.Transaction.Dapper` package adds fluent extensions directly onto [`ITransactionContext`](../../src/EricksonLopez.Transaction.Abstractions/ITransactionContext.cs), automatically binding the active `DbConnection`, `DbTransaction`, and `CancellationToken`:
 
 ```csharp
 using EricksonLopez.Transaction.Dapper;

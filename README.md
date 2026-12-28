@@ -1,6 +1,6 @@
 # EricksonLopez.Transaction
 
-High-performance, explicit, composable, and Native AOT-ready relational database transaction coordinator for modern .NET 8, .NET 9, and .NET 10 applications.
+High-performance, explicit, composable, and Native AOT-ready relational database transaction coordinator for modern .NET 10 LTS applications.
 
 [![CI](https://img.shields.io/github/actions/workflow/status/ericksonlopezf/dotnet-transaction/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/ericksonlopezf/dotnet-transaction/actions)
 [![Coverage](https://img.shields.io/codecov/c/github/ericksonlopezf/dotnet-transaction?style=for-the-badge&logo=codecov&logoColor=white)](https://codecov.io/gh/ericksonlopezf/dotnet-transaction)
@@ -9,10 +9,10 @@ High-performance, explicit, composable, and Native AOT-ready relational database
 [![NuGet](https://img.shields.io/nuget/v/EricksonLopez.Transaction?style=for-the-badge&logo=nuget&logoColor=white&color=512BD4)](https://www.nuget.org/packages/EricksonLopez.Transaction)
 [![NuGet Downloads](https://img.shields.io/nuget/dt/EricksonLopez.Transaction?style=for-the-badge&logo=nuget&logoColor=white&color=004880)](https://www.nuget.org/packages/EricksonLopez.Transaction)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](https://github.com/ericksonlopezf/dotnet-transaction/blob/main/LICENSE)
-[![.NET](https://img.shields.io/badge/.NET_8_%7C_9_%7C_10-512BD4?style=for-the-badge&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com)
+[![.NET](https://img.shields.io/badge/.NET_10_LTS-512BD4?style=for-the-badge&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com)
 [![NativeAOT](https://img.shields.io/badge/NativeAOT-Compatible-brightgreen?style=for-the-badge)](https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot)
 
-`EricksonLopez.Transaction` is an enterprise-grade, lightweight, async-first relational database transaction coordinator engineered for modern **.NET 8**, **.NET 9**, and **.NET 10** applications. It eliminates scattered connection lifecycles, leaky transaction boundaries, silent commits on functional failure, and broken nested transaction states by providing an explicit, composable, and observable execution layer built directly upon ADO.NET primitives. Designed with a strict zero-reflection, low-allocation footprint and 100% Native AOT compliance, it seamlessly bridges Clean Architecture repositories, Dapper micro-ORMs, Entity Framework Core, functional `Result<T>` patterns, database savepoints, and OpenTelemetry observability across 6 relational database engines (PostgreSQL, SQL Server, MySQL, MariaDB, Oracle, and SQLite).
+`EricksonLopez.Transaction` is a lightweight, async-first relational database transaction coordinator engineered for **.NET 10 LTS** applications. It eliminates scattered connection lifecycles, leaky transaction boundaries, silent commits on functional failure, and broken nested transaction states by providing an explicit, composable, and observable execution layer built directly upon ADO.NET primitives. Designed with a zero-reflection core, low-allocation footprint, and **Native AOT-ready** architecture (`Full` AOT across 10 runtime packages; `Partial` AOT under `EX-AOT-PARTIAL` on `Dapper`, `SqlServer`, `Oracle`, and `EntityFrameworkCore`), it bridges Clean Architecture repositories, Dapper micro-ORMs, Entity Framework Core, functional `Result<T>` patterns, database savepoints, and OpenTelemetry observability across 6 relational database engines (PostgreSQL, SQL Server, MySQL, MariaDB, Oracle, and SQLite).
 
 ---
 
@@ -22,7 +22,7 @@ High-performance, explicit, composable, and Native AOT-ready relational database
 - [Key Features](#-key-features)
 - [Ecosystem](#-ecosystem)
 - [Documentation](#-documentation)
-  - [Interactive Showcase (Levels 00 to 10)](#-step-by-step-interactive-showcase-levels-00-to-10)
+  - [Step-by-Step Interactive Showcase (Levels 00 to 11)](#-step-by-step-interactive-showcase-levels-00-to-11)
   - [Technical Reference & Architecture Guides](#-technical-reference--architecture-guides)
 - [Installation](#-installation)
 - [Quick Start](#-quick-start)
@@ -80,7 +80,7 @@ Managing relational database transactions across enterprise Clean Architecture a
 | **Nested Execution** | Throws `InvalidOperationException` | Escalates to distributed MSDTC / 2PC | **Deterministic SQL Savepoints (`SAVEPOINT`)** |
 | **Context Suppression** | Manual connection passing | `TransactionScopeOption.Suppress` | **`NestedTransactionBehavior.Suppress`** |
 | **Result Monad Awareness** | None (commits on functional failure) | None (commits on functional failure) | **Automatic rollback via `ExecuteResultAsync`** |
-| **Async & Native AOT** | Driver-dependent | High allocation / Thread-switching hazards | **100% Native AOT & Trimming Compliant** |
+| **Async & Native AOT** | Driver-dependent | High allocation / Thread-switching hazards | **Native AOT-Ready (`Full` Core/PG/MySQL/SQLite; `Partial` Dapper/SqlServer/Oracle/EF)** |
 | **Commit Ambiguity Signal**| Generic `DbException` | Generic `TransactionException` | **Explicit `TransactionCommitException.IsAmbiguous`** |
 | **OpenTelemetry Telemetry**| None | Minimal / OS-bound | **Native `ActivitySource` & `Meter` metrics** |
 | **Dapper Parameter Binding**| Manual assignment per call | Ambient connection binding | **Fluent `AsCommand` & multi-result extensions** |
@@ -98,8 +98,8 @@ Managing relational database transactions across enterprise Clean Architecture a
 
 ## ⚡ Key Features
 
-- 🚀 **Low-Allocation Hot Path**: Uses `TransactionOptions.Default` as a shared singleton (zero-allocation for the common case), `ValueTask` on async paths, and `[LoggerMessage]` source-generated logging to minimize GC pressure in high-throughput database workloads. Framework overhead over raw ADO.NET is approximately 3% (measured at +80 bytes per transaction boundary in benchmarks).
-- ⚡ **100% Native AOT & Trimming Compliant**: Zero unconstrained reflection and zero dynamic IL generation, validated via dedicated self-contained Native AOT smoke testing suites.
+- 🚀 **Low-Allocation Hot Path**: Uses `TransactionOptions.Default` as a shared singleton (zero-allocation for the common case), `ValueTask` on async paths, and `[LoggerMessage]` source-generated logging to minimize GC pressure in high-throughput database workloads (measured at +0.57 μs / +888 B over raw ADO.NET in BenchmarkDotNet v0.15.8).
+- ⚡ **Native AOT-Ready & Trim-Safe**: Zero unconstrained reflection and zero dynamic IL generation in the core engine (`Full` AOT on 10 runtime packages; `Partial` AOT on `Dapper`, `SqlServer`, `Oracle`, and `EntityFrameworkCore`), validated via dedicated self-contained Native AOT smoke testing suites (`49/49` assertions).
 - 🔄 **Ambient AsyncLocal Context Flow**: Contextually flows active `DbConnection` and `DbTransaction` handles across asynchronous call stacks with automatic scope cleanup upon completion.
 - 🛡️ **4 Deterministic Nested Behaviors**: Complete control over nested scopes with `UseSavepoint` (hierarchical recovery), `JoinExisting` (atomic participation), `RequireNew` (isolated connection), and `Suppress` (non-transactional execution).
 - 🧩 **Railway-Oriented Monad Rollbacks**: First-class `ExecuteResultAsync` extensions for `EricksonLopez.Result` that automatically rollback database changes upon functional error returns.
@@ -115,33 +115,34 @@ Managing relational database transactions across enterprise Clean Architecture a
 
 The `EricksonLopez.Transaction` ecosystem is modularized into strictly segregated, single-responsibility packages:
 
-| Package | Version | Description | Direct Dependencies |
-|---|---|---|---|
-| [`EricksonLopez.Transaction.Abstractions`](https://www.nuget.org/packages/EricksonLopez.Transaction.Abstractions) | [![NuGet](https://img.shields.io/nuget/v/EricksonLopez.Transaction.Abstractions?style=flat-square)](https://www.nuget.org/packages/EricksonLopez.Transaction.Abstractions) | Pure BCL contracts, interfaces, options, and exception primitives. | *None (Pure BCL)* |
-| [`EricksonLopez.Transaction`](https://www.nuget.org/packages/EricksonLopez.Transaction) | [![NuGet](https://img.shields.io/nuget/v/EricksonLopez.Transaction?style=flat-square)](https://www.nuget.org/packages/EricksonLopez.Transaction) | Core coordinator (`TransactionManager`), state machine, ambient context flow, DI, and OpenTelemetry diagnostics. | `Abstractions`, `Microsoft.Extensions.DependencyInjection.Abstractions`, `Microsoft.Extensions.Options`, `Microsoft.Extensions.Logging.Abstractions`, `OpenTelemetry.Api` |
-| [`EricksonLopez.Transaction.Dapper`](https://www.nuget.org/packages/EricksonLopez.Transaction.Dapper) | [![NuGet](https://img.shields.io/nuget/v/EricksonLopez.Transaction.Dapper?style=flat-square)](https://www.nuget.org/packages/EricksonLopez.Transaction.Dapper) | High-performance Dapper extension methods and command definitions bound to `ITransactionContext`. | `Abstractions`, `Dapper` |
-| [`EricksonLopez.Transaction.PostgreSql`](https://www.nuget.org/packages/EricksonLopez.Transaction.PostgreSql) | [![NuGet](https://img.shields.io/nuget/v/EricksonLopez.Transaction.PostgreSql?style=flat-square)](https://www.nuget.org/packages/EricksonLopez.Transaction.PostgreSql) | PostgreSQL provider factory (`NpgsqlDataSource`), read-only propagation, and SQLSTATE error classifier. | `Abstractions`, `EricksonLopez.Transaction`, `Npgsql` |
-| [`EricksonLopez.Transaction.SqlServer`](https://www.nuget.org/packages/EricksonLopez.Transaction.SqlServer) | [![NuGet](https://img.shields.io/nuget/v/EricksonLopez.Transaction.SqlServer?style=flat-square)](https://www.nuget.org/packages/EricksonLopez.Transaction.SqlServer) | SQL Server provider factory (`Microsoft.Data.SqlClient`) and deadlock/snapshot error classifier. | `Abstractions`, `EricksonLopez.Transaction`, `Microsoft.Data.SqlClient`, `Microsoft.Extensions.DependencyInjection.Abstractions` |
-| [`EricksonLopez.Transaction.MySql`](https://www.nuget.org/packages/EricksonLopez.Transaction.MySql) | [![NuGet](https://img.shields.io/nuget/v/EricksonLopez.Transaction.MySql?style=flat-square)](https://www.nuget.org/packages/EricksonLopez.Transaction.MySql) | MySQL provider factory (`MySqlConnector`) and InnoDB error classifier. | `Abstractions`, `EricksonLopez.Transaction`, `MySqlConnector`, `Microsoft.Extensions.DependencyInjection.Abstractions` |
-| [`EricksonLopez.Transaction.MariaDb`](https://www.nuget.org/packages/EricksonLopez.Transaction.MariaDb) | [![NuGet](https://img.shields.io/nuget/v/EricksonLopez.Transaction.MariaDb?style=flat-square)](https://www.nuget.org/packages/EricksonLopez.Transaction.MariaDb) | MariaDB provider factory (`MySqlConnector`) and Aria/InnoDB savepoint error classifier. | `Abstractions`, `EricksonLopez.Transaction`, `MySqlConnector`, `Microsoft.Extensions.DependencyInjection.Abstractions` |
-| [`EricksonLopez.Transaction.Oracle`](https://www.nuget.org/packages/EricksonLopez.Transaction.Oracle) | [![NuGet](https://img.shields.io/nuget/v/EricksonLopez.Transaction.Oracle?style=flat-square)](https://www.nuget.org/packages/EricksonLopez.Transaction.Oracle) | Oracle Database provider factory (`Oracle.ManagedDataAccess.Core`) and ORA error classifier. | `Abstractions`, `EricksonLopez.Transaction`, `Oracle.ManagedDataAccess.Core`, `Microsoft.Extensions.DependencyInjection.Abstractions` |
-| [`EricksonLopez.Transaction.Sqlite`](https://www.nuget.org/packages/EricksonLopez.Transaction.Sqlite) | [![NuGet](https://img.shields.io/nuget/v/EricksonLopez.Transaction.Sqlite?style=flat-square)](https://www.nuget.org/packages/EricksonLopez.Transaction.Sqlite) | SQLite provider factory (`Microsoft.Data.Sqlite`) and WAL mode concurrency error classifier. | `Abstractions`, `EricksonLopez.Transaction`, `Microsoft.Data.Sqlite`, `Microsoft.Extensions.DependencyInjection.Abstractions` |
-| [`EricksonLopez.Transaction.Result`](https://www.nuget.org/packages/EricksonLopez.Transaction.Result) | [![NuGet](https://img.shields.io/nuget/v/EricksonLopez.Transaction.Result?style=flat-square)](https://www.nuget.org/packages/EricksonLopez.Transaction.Result) | Functional `Result<T>` monad integration with automatic failure rollback. | `Abstractions`, `EricksonLopez.Result` |
-| [`EricksonLopez.Transaction.Testing`](https://www.nuget.org/packages/EricksonLopez.Transaction.Testing) | [![NuGet](https://img.shields.io/nuget/v/EricksonLopez.Transaction.Testing?style=flat-square)](https://www.nuget.org/packages/EricksonLopez.Transaction.Testing) | In-memory test doubles (`FakeTransactionManager`, `FakeTransactionContext`) for unit test isolation. | `Abstractions` |
-| [`EricksonLopez.Transaction.Mediator`](https://www.nuget.org/packages/EricksonLopez.Transaction.Mediator) | [![NuGet](https://img.shields.io/nuget/v/EricksonLopez.Transaction.Mediator?style=flat-square)](https://www.nuget.org/packages/EricksonLopez.Transaction.Mediator) | Mediator pipeline behavior for declarative `[Transactional]` command boundaries. | `Abstractions`, `Result`, `EricksonLopez.Mediator`, `EricksonLopez.Result` |
-| [`EricksonLopez.Transaction.EntityFrameworkCore`](https://www.nuget.org/packages/EricksonLopez.Transaction.EntityFrameworkCore) | [![NuGet](https://img.shields.io/nuget/v/EricksonLopez.Transaction.EntityFrameworkCore?style=flat-square)](https://www.nuget.org/packages/EricksonLopez.Transaction.EntityFrameworkCore) | EF Core `DbContext` transaction enlistment and execution bridge. | `Abstractions`, `Microsoft.EntityFrameworkCore.Relational` |
-| [`EricksonLopez.Transaction.Resilience`](https://www.nuget.org/packages/EricksonLopez.Transaction.Resilience) | [![NuGet](https://img.shields.io/nuget/v/EricksonLopez.Transaction.Resilience?style=flat-square)](https://www.nuget.org/packages/EricksonLopez.Transaction.Resilience) | Polly retry policy extensions with transaction commit ambiguity awareness. | `Abstractions`, `Polly` |
-| [`EricksonLopez.Transaction.Analyzers`](https://www.nuget.org/packages/EricksonLopez.Transaction.Analyzers) | [![NuGet](https://img.shields.io/nuget/v/EricksonLopez.Transaction.Analyzers?style=flat-square)](https://www.nuget.org/packages/EricksonLopez.Transaction.Analyzers) | Roslyn diagnostic analyzers enforcing transactional safety rules at compile-time (`ELT001`). | *Roslyn Analyzer* |
+| Package | Version | Description |
+|---|---|---|
+| [`EricksonLopez.Transaction.Abstractions`](https://www.nuget.org/packages/EricksonLopez.Transaction.Abstractions) | [![NuGet](https://img.shields.io/nuget/v/EricksonLopez.Transaction.Abstractions?style=flat-square)](https://www.nuget.org/packages/EricksonLopez.Transaction.Abstractions) | Pure BCL contracts, interfaces, options, and exception primitives. |
+| [`EricksonLopez.Transaction`](https://www.nuget.org/packages/EricksonLopez.Transaction) | [![NuGet](https://img.shields.io/nuget/v/EricksonLopez.Transaction?style=flat-square)](https://www.nuget.org/packages/EricksonLopez.Transaction) | Core coordinator (`TransactionManager`), state machine, ambient context flow, DI, and OpenTelemetry diagnostics. |
+| [`EricksonLopez.Transaction.Dapper`](https://www.nuget.org/packages/EricksonLopez.Transaction.Dapper) | [![NuGet](https://img.shields.io/nuget/v/EricksonLopez.Transaction.Dapper?style=flat-square)](https://www.nuget.org/packages/EricksonLopez.Transaction.Dapper) | High-performance Dapper extension methods and command definitions bound to `ITransactionContext`. |
+| [`EricksonLopez.Transaction.PostgreSql`](https://www.nuget.org/packages/EricksonLopez.Transaction.PostgreSql) | [![NuGet](https://img.shields.io/nuget/v/EricksonLopez.Transaction.PostgreSql?style=flat-square)](https://www.nuget.org/packages/EricksonLopez.Transaction.PostgreSql) | PostgreSQL provider factory (`NpgsqlDataSource`), read-only propagation, and SQLSTATE error classifier. |
+| [`EricksonLopez.Transaction.SqlServer`](https://www.nuget.org/packages/EricksonLopez.Transaction.SqlServer) | [![NuGet](https://img.shields.io/nuget/v/EricksonLopez.Transaction.SqlServer?style=flat-square)](https://www.nuget.org/packages/EricksonLopez.Transaction.SqlServer) | SQL Server provider factory (`Microsoft.Data.SqlClient`) and deadlock/snapshot error classifier. |
+| [`EricksonLopez.Transaction.MySql`](https://www.nuget.org/packages/EricksonLopez.Transaction.MySql) | [![NuGet](https://img.shields.io/nuget/v/EricksonLopez.Transaction.MySql?style=flat-square)](https://www.nuget.org/packages/EricksonLopez.Transaction.MySql) | MySQL provider factory (`MySqlConnector`) and InnoDB error classifier. |
+| [`EricksonLopez.Transaction.MariaDb`](https://www.nuget.org/packages/EricksonLopez.Transaction.MariaDb) | [![NuGet](https://img.shields.io/nuget/v/EricksonLopez.Transaction.MariaDb?style=flat-square)](https://www.nuget.org/packages/EricksonLopez.Transaction.MariaDb) | MariaDB provider factory (`MySqlConnector`) and Aria/InnoDB savepoint error classifier. |
+| [`EricksonLopez.Transaction.Oracle`](https://www.nuget.org/packages/EricksonLopez.Transaction.Oracle) | [![NuGet](https://img.shields.io/nuget/v/EricksonLopez.Transaction.Oracle?style=flat-square)](https://www.nuget.org/packages/EricksonLopez.Transaction.Oracle) | Oracle Database provider factory (`Oracle.ManagedDataAccess.Core`) and ORA error classifier. |
+| [`EricksonLopez.Transaction.Sqlite`](https://www.nuget.org/packages/EricksonLopez.Transaction.Sqlite) | [![NuGet](https://img.shields.io/nuget/v/EricksonLopez.Transaction.Sqlite?style=flat-square)](https://www.nuget.org/packages/EricksonLopez.Transaction.Sqlite) | SQLite provider factory (`Microsoft.Data.Sqlite`) and WAL mode concurrency error classifier. |
+| [`EricksonLopez.Transaction.Result`](https://www.nuget.org/packages/EricksonLopez.Transaction.Result) | [![NuGet](https://img.shields.io/nuget/v/EricksonLopez.Transaction.Result?style=flat-square)](https://www.nuget.org/packages/EricksonLopez.Transaction.Result) | Functional `Result<T>` monad integration with automatic failure rollback. |
+| [`EricksonLopez.Transaction.Testing`](https://www.nuget.org/packages/EricksonLopez.Transaction.Testing) | [![NuGet](https://img.shields.io/nuget/v/EricksonLopez.Transaction.Testing?style=flat-square)](https://www.nuget.org/packages/EricksonLopez.Transaction.Testing) | In-memory test doubles (`FakeTransactionManager`, `FakeTransactionContext`, `FakeAutonomousTransactionRunner`) for unit test isolation. |
+| [`EricksonLopez.Transaction.Mediator`](https://www.nuget.org/packages/EricksonLopez.Transaction.Mediator) | [![NuGet](https://img.shields.io/nuget/v/EricksonLopez.Transaction.Mediator?style=flat-square)](https://www.nuget.org/packages/EricksonLopez.Transaction.Mediator) | Mediator pipeline behavior for declarative CQRS command boundaries (`ITransactionalCommandOptions`, deferred & autonomous policies). |
+| [`EricksonLopez.Transaction.EntityFrameworkCore`](https://www.nuget.org/packages/EricksonLopez.Transaction.EntityFrameworkCore) | [![NuGet](https://img.shields.io/nuget/v/EricksonLopez.Transaction.EntityFrameworkCore?style=flat-square)](https://www.nuget.org/packages/EricksonLopez.Transaction.EntityFrameworkCore) | EF Core `DbContext` transaction enlistment and execution bridge (`net10.0`). |
+| [`EricksonLopez.Transaction.Resilience`](https://www.nuget.org/packages/EricksonLopez.Transaction.Resilience) | [![NuGet](https://img.shields.io/nuget/v/EricksonLopez.Transaction.Resilience?style=flat-square)](https://www.nuget.org/packages/EricksonLopez.Transaction.Resilience) | Polly v7/v8 resilience extensions with transaction commit ambiguity awareness (`net10.0`). |
+| [`EricksonLopez.Transaction.Analyzers`](https://www.nuget.org/packages/EricksonLopez.Transaction.Analyzers) | [![NuGet](https://img.shields.io/nuget/v/EricksonLopez.Transaction.Analyzers?style=flat-square)](https://www.nuget.org/packages/EricksonLopez.Transaction.Analyzers) | Roslyn diagnostic analyzers enforcing transactional safety rules at compile-time (`ELT001`, `netstandard2.0`). |
 
 ---
 
 ## 📚 Documentation
 
-> 🌐 **Official Documentation Hub:** [https://github.com/ericksonlopezf/dotnet-transaction/tree/main/docs](https://github.com/ericksonlopezf/dotnet-transaction/tree/main/docs)
+> 🌐 **Official Portal & Landing:** [`https://ericksonlopez.dev/libraries/transaction/`](https://ericksonlopez.dev/libraries/transaction/) · [Conceptual Guides](https://ericksonlopez.dev/docs/transaction/) · [API Reference](https://ericksonlopez.dev/api-reference/transaction/)  
+> 📂 **GitHub Documentation Hub:** [https://github.com/ericksonlopezf/dotnet-transaction/tree/main/docs](https://github.com/ericksonlopezf/dotnet-transaction/tree/main/docs)
 
-### 🎓 Step-by-Step Interactive Showcase (Levels 00 to 10)
+### 🎓 Step-by-Step Interactive Showcase (Levels 00 to 11)
 
-The repository includes an executable reference console application located at [`samples/Showcase`](https://github.com/ericksonlopezf/dotnet-transaction/tree/main/samples/Showcase) demonstrating all 11 progressive learning levels:
+The repository includes an executable reference console application located at [`samples/Showcase`](https://github.com/ericksonlopezf/dotnet-transaction/tree/main/samples/Showcase) demonstrating all 12 progressive learning levels:
 
 | Level | Topic | Description |
 |---|---|---|
@@ -156,26 +157,29 @@ The repository includes an executable reference console application located at [
 | [**Level 08**](https://github.com/ericksonlopezf/dotnet-transaction/blob/main/docs/showcase/level-08-customization-and-testing.md) | **Extensibility & In-Memory Doubles** | `DelegateDbConnectionFactory`, `ITransactionEnlistment` hooks, and unit testing doubles. |
 | [**Level 09**](https://github.com/ericksonlopezf/dotnet-transaction/blob/main/docs/showcase/level-09-multi-dialect-providers.md) | **Multi-DB Dialect Providers** | PostgreSQL, SQL Server, MySQL, MariaDB, Oracle, and SQLite provider capabilities. |
 | [**Level 10**](https://github.com/ericksonlopezf/dotnet-transaction/blob/main/docs/showcase/level-10-enterprise-architecture.md) | **Enterprise Architecture & Outbox** | Transactional Outbox dual-write atomicity, idempotency key guarding, and DDD invariants. |
+| [**Level 11**](https://github.com/ericksonlopezf/dotnet-transaction/blob/main/docs/showcase/level-11-comprehensive-coverage.md) | **Comprehensive Public API Coverage Gate** | Deferred UoW, autonomous runner, lifecycle interceptors, mediator policies, Polly v8, and Roslyn `ELT001`. |
 
 ### 📖 Technical Reference & Architecture Guides
 
 - [**Quick Start (5-Minute Guide)**](https://github.com/ericksonlopezf/dotnet-transaction/blob/main/docs/quick-start.md) — Fast onboarding from NuGet package installation to your first atomic transaction.
 - [**Getting Started Guide**](https://github.com/ericksonlopezf/dotnet-transaction/blob/main/docs/getting-started.md) — Step-by-step developer guide for dependency injection, ambient context flow, and ecosystem integrations.
 - [**Architecture & Invariants Specification**](https://github.com/ericksonlopezf/dotnet-transaction/blob/main/docs/architecture.md) — Architectural blueprints, memory model, state machine, layer boundaries, and Mermaid diagrams.
-- [**Public API Reference**](https://github.com/ericksonlopezf/dotnet-transaction/blob/main/docs/public-api.md) — Authoritative Microsoft Learn-style public contract specifications across all 15 packages.
-- [**API Inventory Catalog**](https://github.com/ericksonlopezf/dotnet-transaction/blob/main/docs/api-inventory.md) — Comprehensive 52-type public API inventory and classification matrix.
+- [**API Reference (Microsoft Learn 12-Section)**](https://github.com/ericksonlopezf/dotnet-transaction/blob/main/docs/api-reference.md) — Authoritative 12-section public contract specifications derived from `src/` AST (superseding the legacy [`docs/public-api.md`](https://github.com/ericksonlopezf/dotnet-transaction/blob/main/docs/public-api.md) summary redirect).
+- [**Roslyn Analyzers (`ELT001`)**](https://github.com/ericksonlopezf/dotnet-transaction/blob/main/docs/analyzers.md) — Compile-time Roslyn diagnostics preventing unsafe `DbConnection` / `DbTransaction` lifecycle manipulation.
+- [**Showcase AST API Inventory (9-Column)**](https://github.com/ericksonlopezf/dotnet-transaction/blob/main/docs/showcase/api-inventory.md) — Exhaustive member-level AST inventory ([`docs/api-inventory.md`](https://github.com/ericksonlopezf/dotnet-transaction/blob/main/docs/api-inventory.md) type catalog).
+- [**Invariant-Driven Functional Map**](https://github.com/ericksonlopezf/dotnet-transaction/blob/main/docs/showcase/functional-map.md) — Formal 5-axis invariants, Archetype II transitions, and Mermaid 12 sequence/state diagrams.
 - [**Enterprise Integration Cookbook**](https://github.com/ericksonlopezf/dotnet-transaction/blob/main/docs/cookbook.md) — 10 complete, compilable recipes (Transactional Outbox, Sagas, Idempotency, Savepoints).
 - [**Best Practices & Anti-Patterns**](https://github.com/ericksonlopezf/dotnet-transaction/blob/main/docs/best-practices.md) — Staff Engineer architectural invariants, resilience placement, and anti-pattern rejections.
-- [**Performance & Benchmarking Guide**](https://github.com/ericksonlopezf/dotnet-transaction/blob/main/docs/performance-guide.md) — Zero-allocation hot paths, BenchmarkDotNet metrics, and connection pooling tuning.
+- [**Performance & Benchmarking Guide**](https://github.com/ericksonlopezf/dotnet-transaction/blob/main/docs/performance.md) — Zero-allocation hot paths, BenchmarkDotNet metrics, and connection pooling tuning.
 - [**Troubleshooting & Diagnostics**](https://github.com/ericksonlopezf/dotnet-transaction/blob/main/docs/troubleshooting.md) — Root-cause analyses for deadlocks, SQLSTATE 25P02, commit ambiguity, and Roslyn warnings.
 - [**Migration Guide**](https://github.com/ericksonlopezf/dotnet-transaction/blob/main/docs/migration-guide.md) — Step-by-step migration from `TransactionScope`, raw ADO.NET, and `DbContext.Database.BeginTransaction()`.
+- [**v3.0.0 Upgrade & Breaking Changes Guide**](https://github.com/ericksonlopezf/dotnet-transaction/blob/main/docs/migration-v3.md) — Breaking changes, upstream `Result 4.0.0` / `Mediator 3.0.0` upgrades, and `v2.0.0` to `v3.0.0` migration steps.
 - [**Frequently Asked Questions (FAQ)**](https://github.com/ericksonlopezf/dotnet-transaction/blob/main/docs/faq.md) — Detailed answers to runtime, ambient context, and Native AOT questions.
-- [**Architectural Decision Records (ADRs)**](https://github.com/ericksonlopezf/dotnet-transaction/tree/main/docs/adr) — Comprehensive catalog of 33 ADRs documenting design rationale and systematic rejections.
+- [**Architectural Decision Records (ADRs)**](https://github.com/ericksonlopezf/dotnet-transaction/tree/main/docs/adr) — Comprehensive catalog of 37 ADRs documenting design rationale and systematic rejections.
 - [**Native AOT & Trimming Guide**](https://github.com/ericksonlopezf/dotnet-transaction/blob/main/docs/aot.md) — Zero-reflection invariants, IL trimming guarantees, and AOT smoke test verification.
 - [**Build, Quality & CI/CD Specification**](https://github.com/ericksonlopezf/dotnet-transaction/blob/main/docs/ci-cd-quality.md) — Central Package Management, GitHub Actions pipelines, and quality gates.
 - [**Package Catalog & Dependency Topology**](https://github.com/ericksonlopezf/dotnet-transaction/blob/main/docs/packages.md) — Package metadata, assembly references, and target framework mapping.
 - [**Master Features Matrix**](https://github.com/ericksonlopezf/dotnet-transaction/blob/main/docs/master-feature-matrix.md) — Comprehensive technical capabilities across database dialects and integration packages.
-- [**Testing Roadmap & Verification**](https://github.com/ericksonlopezf/dotnet-transaction/blob/main/docs/testing-roadmap.md) — Test pyramid, unit/integration suites, Native AOT smoke testing, and mutation score targets.
 - [**Showcase Technical Specification & API Audit**](https://github.com/ericksonlopezf/dotnet-transaction/blob/main/docs/showcase-specification.md) — Functional system architecture map, 11-level syllabus, and public API audit.
 - [**Changelog & Release Engineering**](https://github.com/ericksonlopezf/dotnet-transaction/blob/main/docs/changelog-example.md) — Semantic versioning policy, release taxonomy, and version changelog.
 
@@ -213,31 +217,27 @@ dotnet add package EricksonLopez.Transaction.Oracle
 dotnet add package EricksonLopez.Transaction.Sqlite
 ```
 
-### 3. Optional Framework & Integration Extensions
+### 3. Optional Framework, Integration & Testing Extensions
 
 ```bash
 # High-performance Dapper command bindings
 dotnet add package EricksonLopez.Transaction.Dapper
 
-# Mediator pipeline behavior (TransactionPipelineBehavior)
+# Entity Framework Core DbContext transaction enlistment bridge
+dotnet add package EricksonLopez.Transaction.EntityFrameworkCore
+
+# Mediator pipeline behavior for declarative CQRS transaction boundaries
 dotnet add package EricksonLopez.Transaction.Mediator
 
-# Native Entity Framework Core integration
-dotnet add package EricksonLopez.Transaction.EntityFrameworkCore
+# Polly resilience extensions with ambiguous-commit handling
+dotnet add package EricksonLopez.Transaction.Resilience
 
 # Functional Result<T> monad auto-rollback integration
 dotnet add package EricksonLopez.Transaction.Result
 
-# Polly resilience and ambiguous commit retry integration
-dotnet add package EricksonLopez.Transaction.Resilience
-
-# Roslyn compile-time analyzers enforcing transactional safety
+# Compile-time Roslyn transactional safety analyzer (ELT001)
 dotnet add package EricksonLopez.Transaction.Analyzers
-```
 
-### 4. Unit Testing & Test Doubles
-
-```bash
 # In-memory test doubles for xUnit / NUnit / MSTest
 dotnet add package EricksonLopez.Transaction.Testing
 ```
@@ -251,7 +251,11 @@ dotnet add package EricksonLopez.Transaction.Testing
 Register transaction services in your application's entry point (`Program.cs`):
 
 ```csharp
+using EricksonLopez.Transaction.Mediator;
 using EricksonLopez.Transaction.PostgreSql;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -371,12 +375,17 @@ public sealed class PlaceOrderService(ITransactionManager transactionManager)
 In Clean Architecture, Application Layer command handlers coordinate multiple Domain Repositories within a single atomic boundary without coupling repositories to transaction orchestration:
 
 ```csharp
+using EricksonLopez.Mediator;
+using EricksonLopez.Result;
+using EricksonLopez.Transaction;
+using EricksonLopez.Transaction.Result;
+
 public sealed class WithdrawFundsCommandHandler(
     ITransactionManager transactionManager,
     IAccountRepository accountRepository,
-    IAuditRepository auditRepository) : IRequestHandler<WithdrawFundsCommand, Result<Guid>>
+    IAuditRepository auditRepository) : ICommandHandler<WithdrawFundsCommand, Result<Guid>>
 {
-    public async Task<Result<Guid>> Handle(WithdrawFundsCommand command, CancellationToken ct)
+    public async ValueTask<Result<Guid>> Handle(WithdrawFundsCommand command, CancellationToken ct)
     {
         return await transactionManager.ExecuteResultAsync(async context =>
         {
@@ -467,7 +476,7 @@ public sealed class RegisterUserUseCase(
 
 ### Use Case 4: Idempotency Key Guarding
 
-Enforces strict at-most-once processing by locking and checking an idempotency key inside the active database transaction:
+Enforces atomic transaction-scoped deduplication by locking and checking an idempotency key inside the active database transaction:
 
 ```csharp
 public sealed class IdempotentPaymentService(ITransactionManager transactionManager)
@@ -554,12 +563,18 @@ public sealed class SecurityAuditService(
         await transactionManager.ExecuteAsync(async () =>
         {
             // Suppress hides the outer ITransactionContext. Acquire a direct connection via the factory.
+            // IDbConnectionFactory.CreateConnectionAsync returns an already-opened DbConnection.
             await using var conn = await connectionFactory.CreateConnectionAsync(ct);
-            await conn.OpenAsync(ct);
             await using var cmd = conn.CreateCommand();
             cmd.CommandText = "INSERT INTO security_logs (username, success, timestamp) VALUES (@u, @s, NOW())";
-            cmd.Parameters.AddWithValue("u", username);
-            cmd.Parameters.AddWithValue("s", successful);
+            var userParam = cmd.CreateParameter();
+            userParam.ParameterName = "u";
+            userParam.Value = username;
+            cmd.Parameters.Add(userParam);
+            var okParam = cmd.CreateParameter();
+            okParam.ParameterName = "s";
+            okParam.Value = successful;
+            cmd.Parameters.Add(okParam);
             await cmd.ExecuteNonQueryAsync(ct);
         }, suppressOptions, ct);
     }
@@ -572,16 +587,16 @@ public sealed class SecurityAuditService(
 
 ### Dependency Injection Registration
 
-All DI extension methods reside under `Microsoft.Extensions.DependencyInjection` to ensure seamless discovery:
+All DI extension methods reside under `Microsoft.Extensions.DependencyInjection` for direct IDE discovery:
 
 ```csharp
 // Core registration with custom connection factory
 builder.Services.AddTransaction<CustomDbConnectionFactory>();
 
 // Core registration with factory delegate
-builder.Services.AddTransaction(sp => new NpgsqlConnectionFactory(connectionString));
+builder.Services.AddTransaction(sp => new PostgreSqlConnectionFactory(connectionString));
 
-// Dialect provider registrations:
+// Dialect provider registrations (PostgreSql registers Scoped IDbConnectionFactory; sibling 5 register Singleton):
 builder.Services.AddPostgreSqlTransaction(connectionString);
 builder.Services.AddSqlServerTransaction(connectionString);
 builder.Services.AddMySqlTransaction(connectionString);
@@ -676,9 +691,9 @@ using EricksonLopez.Result;
 // 1. Register mediator pipeline behavior in Program.cs
 builder.Services.AddTransactionPipelineBehavior();
 
-// 2. Implement ITransactionalCommand and optional ITransactionalCommandOptions on command
+// 2. Implement ICommand<Result<TResponse>>, ITransactionalCommand, and optional ITransactionalCommandOptions on command
 public sealed record CreateInvoiceCommand(Guid CustomerId, decimal Total) 
-    : ITransactionalCommand, ITransactionalCommandOptions
+    : ICommand<Result<Guid>>, ITransactionalCommand, ITransactionalCommandOptions
 {
     public TransactionOptions TransactionOptions => TransactionOptions.Default with
     {
@@ -689,15 +704,21 @@ public sealed record CreateInvoiceCommand(Guid CustomerId, decimal Total)
 
 // 3. Command handler executes within an atomic transaction boundary.
 // Commits automatically on Result.Success; rolls back on exception or Result.Failure.
-public sealed class CreateInvoiceHandler : IRequestHandler<CreateInvoiceCommand, Result<Guid>>
+public sealed class CreateInvoiceHandler : ICommandHandler<CreateInvoiceCommand, Result<Guid>>
 {
-    public async Task<Result<Guid>> Handle(CreateInvoiceCommand command, CancellationToken ct)
+    public async ValueTask<Result<Guid>> Handle(CreateInvoiceCommand command, CancellationToken ct)
     {
         // Database operations execute within the ambient coordinator transaction
         return Result<Guid>.Success(Guid.NewGuid());
     }
 }
 ```
+
+#### Transactional Compensation & Savepoint Rollback Workflows
+
+When a multi-step business workflow requires partial rollback without aborting the outer unit of work, combine `ISavepoint` (`CreateSavepointAsync` / `RollbackAsync`) with `TransactionPipelineBehavior<TRequest, TResponse>`:
+- **Automatic Failure Compensation**: Returning `Result.Failure(...)` or `Result<T>.Failure(...)` from any `ICommandHandler<TCommand, TResponse>` enlisted in `TransactionPipelineBehavior` automatically triggers `ITransaction.RollbackAsync(ct)` before returning the failure to the caller, guaranteeing zero orphaned partial writes.
+- **Granular Savepoint Compensation**: Inside a handler or service, obtain `ISavepoint sp = await context.CreateSavepointAsync("step_2", ct)` prior to an optional sub-operation and invoke `await sp.RollbackAsync(ct)` on failure to compensate only that sub-step while preserving earlier writes in the outer transaction.
 
 ### Polly Resilience & Ambiguous Commit Policy (`EricksonLopez.Transaction.Resilience`)
 
@@ -760,14 +781,14 @@ The coordinator uses Roslyn `[LoggerMessage]` source generation to emit structur
 
 Each provider package exports a static error classifier to categorize vendor-specific relational error codes:
 
-| Dialect Package | Classifier Class | Deadlock Code | Serialization Failure | Lock Timeout |
-|---|---|---|---|---|
-| `EricksonLopez.Transaction.PostgreSql` | `PostgreSqlErrorClassifier` | SQLSTATE `40P01` | SQLSTATE `40001` | SQLSTATE `55P03` |
-| `EricksonLopez.Transaction.SqlServer` | `SqlServerErrorClassifier` | Error `1205` | Errors `3960`, `3961` | Error `1222` |
-| `EricksonLopez.Transaction.MySql` | `MySqlErrorClassifier` | Error `1213` | Error `1205` | Error `1205` |
-| `EricksonLopez.Transaction.MariaDb` | `MariaDbErrorClassifier` | Error `1213` | Error `1205` | Error `1205` |
-| `EricksonLopez.Transaction.Oracle` | `OracleErrorClassifier` | `ORA-00060` | `ORA-08177` | `ORA-30006` |
-| `EricksonLopez.Transaction.Sqlite` | `SqliteErrorClassifier` | `SQLITE_BUSY` (5) | `SQLITE_LOCKED` (6) | `SQLITE_BUSY` (5) |
+| Dialect Package | Classifier Class | Exposed Predicates | Notes |
+|---|---|---|---|
+| `EricksonLopez.Transaction.PostgreSql` | `PostgreSqlErrorClassifier` | `IsSerializationFailure` (`40001`), `IsDeadlock` (`40P01`), `IsInFailedTransaction` (`25P02`), `IsTransient` | Covers connection/timeout/too-many-connections (`55P03`, `53300`) |
+| `EricksonLopez.Transaction.SqlServer` | `SqlServerErrorClassifier` | `IsDeadlock` (`1205`), `IsSerializationFailure` (`3960`, `3961`), `IsTransient` | Covers lock timeout (`1222`) & Azure SQL transient faults via `IsTransient` |
+| `EricksonLopez.Transaction.MySql` | `MySqlErrorClassifier` | `IsDeadlock` (`1213`), `IsLockWaitTimeout` (`1205`), `IsTransient` | Does not expose `IsSerializationFailure` |
+| `EricksonLopez.Transaction.MariaDb` | `MariaDbErrorClassifier` | `IsDeadlock` (`1213`), `IsLockWaitTimeout` (`1205`), `IsTransient` | Does not expose `IsSerializationFailure` |
+| `EricksonLopez.Transaction.Oracle` | `OracleErrorClassifier` | `IsDeadlock` (`ORA-00060`), `IsSerializationFailure` (`ORA-08177`), `IsTransient` | Covers resource busy/timeout (`ORA-00054`, `ORA-30006`) via `IsTransient` |
+| `EricksonLopez.Transaction.Sqlite` | `SqliteErrorClassifier` | `IsBusyOrLocked` (`5`, `6`), `IsTransient` | Does not expose `IsDeadlock` or `IsSerializationFailure` |
 
 ### Roslyn Diagnostic Analyzers (`EricksonLopez.Transaction.Analyzers`)
 
@@ -775,7 +796,7 @@ Each provider package exports a static error classifier to categorize vendor-spe
 
 | Diagnostic ID | Severity | Category | Description | CodeFix / Remediation |
 |---|:---:|---|---|---|
-| `ELT001` | **Error** | Usage | Prohibits direct manual lifecycle calls (`Close()`, `Dispose()`, `DisposeAsync()`, `BeginTransaction()`, `BeginTransactionAsync()`, `ChangeDatabase()`) on `context.Connection`. | Remove explicit connection lifecycle mutations; allow `TransactionManager` to coordinate the connection and transaction lifecycle deterministically. |
+| `ELT001` | **Error** | Usage | Prohibits direct manual lifecycle calls (`Open()`, `Close()`, `Dispose()`, `DisposeAsync()`, `BeginTransaction()`, `BeginTransactionAsync()`, `Commit()`, `Rollback()`, `ChangeDatabase()`) on `ITransactionContext` / `IDeferredTransactionContext` `Connection` or `Transaction` properties. | Remove explicit connection or transaction lifecycle mutations; allow `TransactionManager` to coordinate the lifecycle deterministically. |
 
 ---
 
@@ -834,8 +855,8 @@ The solution is guarded by automated DevSecOps pipelines and quality gates:
 ```text
 Compilation Quality:       100% (0 Warnings, 0 Errors under <TreatWarningsAsErrors>true)
 XML Documentation:         100% Coverage (CS1591 enforced on all public packages)
-Architecture Boundaries:   100% Passing (NetArchTest.Rules package segregation)
-Native AOT Smoke Tests:    36 / 36 Passing in closed-world Native AOT published binary
+Architecture Boundaries:   100% Passing (BCL System.Reflection package segregation)
+Native AOT Smoke Tests:    49 / 49 Passing in closed-world Native AOT published binary
 Mutation Testing Score:    >= 95% Mutation Score across all 15 package Stryker matrices
 Repository Governance:     0 Violations verified via scripts/verify-compliance.ps1
 ```
@@ -844,19 +865,21 @@ Repository Governance:     0 Violations verified via scripts/verify-compliance.p
 
 ## ⚡ Performance Benchmarks
 
-Micro-benchmarking executed with **BenchmarkDotNet v0.15.8** comparing `EricksonLopez.Transaction` against raw ADO.NET `DbTransaction` execution:
+Micro-benchmarking executed with **BenchmarkDotNet v0.15.8** comparing `EricksonLopez.Transaction` against raw ADO.NET `DbTransaction` execution (committed baseline in `benchmarks/results/baseline.json`):
 
-> **Environment:** .NET 10.0.10, X64 RyuJIT AVX-512, Windows 11 Enterprise, SQLite In-Memory, `[ShortRunJob]`
+> **Environment:** .NET 10.0.14 (SDK 10.0.403), X64 RyuJIT x86-64-v3, Windows 11, 12th Gen Intel Core i7-12700K 3.60GHz, SQLite In-Memory, `[ShortRunJob]`
 
 ### Micro-Benchmark Results
 
-| Method | Mean | Ratio | Allocated | Overhead |
+| Method | Mean | Ratio | Allocated | Delta vs. Baseline |
 |---|---:|---:|---:|---:|
-| `DirectDbTransactionBenchmark` (Raw ADO.NET Baseline) | 12.45 μs | 1.00 | 480 B | — |
-| `FrameworkTransactionBenchmark` (`ExecuteAsync`) | 12.82 μs | 1.03 | 560 B | **+2.97%** |
-| `FrameworkNestedSavepointBenchmark` (Savepoint Scope) | 14.10 μs | 1.13 | 720 B | **+13.25%** |
+| `DirectDbTransactionBenchmark` (Raw ADO.NET Baseline) | 3.679 μs | 1.00 | 1.65 KB (1,688 B) | — |
+| `FrameworkTransactionBenchmark` (`ExecuteAsync`) | 4.249 μs | 1.16 | 2.52 KB (2,576 B) | +0.570 μs (+888 B) |
+| `FrameworkNestedSavepointBenchmark` (Savepoint Scope) | 7.027 μs | 1.91 | 5.51 KB (5,640 B) | +3.348 μs (+3,952 B) |
+| `DirectDapperInsert` (Raw Dapper Baseline) | 2.626 μs | 1.00 | 1.44 KB (1,472 B) | — |
+| `TransactionContextDapperInsert` (`AsCommand`) | 4.947 μs | 1.88 | 3.48 KB (3,560 B) | +2.321 μs (+2,088 B) |
 
-*Key Takeaway: The framework adds less than 3% runtime overhead over raw ADO.NET while providing ambient `AsyncLocal` propagation, deterministic state machine enforcement, and OpenTelemetry instrumentation.*
+*Key Takeaway: `ExecuteAsync` adds ~570 ns (+888 B) over raw ADO.NET while providing ambient `AsyncLocal` propagation, lock-free CAS state machine enforcement, and OpenTelemetry instrumentation.*
 
 To run benchmarks locally:
 
@@ -870,25 +893,25 @@ dotnet run --project benchmarks/EricksonLopez.Transaction.Benchmarks/EricksonLop
 
 ### Runtime & Native AOT Compatibility
 
-| Package | .NET 8.0 LTS | .NET 9.0 STS | .NET 10.0 | Native AOT | Trimmable | Strong Named | Notes |
-|---|:---:|:---:|:---:|:---:|:---:|:---:|---|
-| `EricksonLopez.Transaction.Abstractions` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Pure BCL contracts, zero external dependencies |
-| `EricksonLopez.Transaction` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Core coordinator, state machine, OpenTelemetry, DI |
-| `EricksonLopez.Transaction.Dapper` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Fluent Dapper CommandDefinition binding |
-| `EricksonLopez.Transaction.PostgreSql` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | PostgreSQL provider with NpgsqlDataSource support |
-| `EricksonLopez.Transaction.SqlServer` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | SQL Server provider with deadlock error classifier |
-| `EricksonLopez.Transaction.MySql` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | MySQL provider with InnoDB error classifier |
-| `EricksonLopez.Transaction.MariaDb` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | MariaDB provider with Aria/InnoDB savepoints |
-| `EricksonLopez.Transaction.Oracle` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Oracle Database provider with ORA error classifier |
-| `EricksonLopez.Transaction.Sqlite` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | SQLite provider with WAL mode concurrency classifier |
-| `EricksonLopez.Transaction.Result` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Functional Result<T> monad auto-rollback integration |
-| `EricksonLopez.Transaction.Testing` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | In-memory test doubles (FakeTransactionManager) |
-| `EricksonLopez.Transaction.Mediator` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Mediator pipeline behavior for transactional commands |
-| `EricksonLopez.Transaction.EntityFrameworkCore` | ❌ (.NET 10+) | ❌ (.NET 10+) | ✅ | ✅ | ✅ | ✅ | Enlists DbContext into active transaction |
-| `EricksonLopez.Transaction.Resilience` | ❌ (.NET 10+) | ❌ (.NET 10+) | ✅ | ✅ | ✅ | ✅ | Polly retry policies for ambiguous commit states |
-| `EricksonLopez.Transaction.Analyzers` | ✅ (.NET Standard 2.0) | ✅ (.NET Standard 2.0) | ✅ (.NET Standard 2.0) | ✅ | ✅ | ✅ | Roslyn diagnostic analyzer enforcing ELT001 |
+| Package | Target Framework | Native AOT | Trimmable | Strong Named | Notes |
+|---|:---:|:---:|:---:|:---:|---|
+| `EricksonLopez.Transaction.Abstractions` | `net10.0` | ✅ | ✅ | ✅ | Pure BCL contracts, zero external dependencies |
+| `EricksonLopez.Transaction` | `net10.0` | ✅ | ✅ | ✅ | Core coordinator, state machine, OpenTelemetry, DI |
+| `EricksonLopez.Transaction.Dapper` | `net10.0` | ⚠️ Partial (`EX-AOT-PARTIAL`) | ✅ | ✅ | Fluent Dapper `CommandDefinition` binding (upstream `Dapper` reflection) |
+| `EricksonLopez.Transaction.PostgreSql` | `net10.0` | ✅ Full | ✅ | ✅ | PostgreSQL provider with `NpgsqlDataSource` support |
+| `EricksonLopez.Transaction.SqlServer` | `net10.0` | ⚠️ Partial (`EX-AOT-PARTIAL`) | ✅ | ✅ | SQL Server provider (`Microsoft.Data.SqlClient` internal paths) |
+| `EricksonLopez.Transaction.MySql` | `net10.0` | ✅ Full | ✅ | ✅ | MySQL provider with InnoDB error classifier |
+| `EricksonLopez.Transaction.MariaDb` | `net10.0` | ✅ Full | ✅ | ✅ | MariaDB provider with Aria/InnoDB savepoints |
+| `EricksonLopez.Transaction.Oracle` | `net10.0` | ⚠️ Partial (`EX-AOT-PARTIAL`) | ✅ | ✅ | Oracle Database provider (`Oracle.ManagedDataAccess.Core` paths) |
+| `EricksonLopez.Transaction.Sqlite` | `net10.0` | ✅ Full | ✅ | ✅ | SQLite provider with WAL mode concurrency classifier |
+| `EricksonLopez.Transaction.Result` | `net10.0` | ✅ Full | ✅ | ✅ | Functional `Result<T>` monad auto-rollback integration |
+| `EricksonLopez.Transaction.Testing` | `net10.0` | ✅ Full | ✅ | ✅ | In-memory test doubles (`FakeTransactionManager`) |
+| `EricksonLopez.Transaction.Mediator` | `net10.0` | ✅ Full | ✅ | ✅ | Mediator pipeline behavior for transactional commands |
+| `EricksonLopez.Transaction.EntityFrameworkCore` | `net10.0` | ⚠️ Partial (`EX-AOT-PARTIAL`) | ✅ | ✅ | Enlists `DbContext` into active transaction (EF Core runtime paths) |
+| `EricksonLopez.Transaction.Resilience` | `net10.0` | ✅ Full | ✅ | ✅ | Polly v7/v8 retry policies for ambiguous commit states |
+| `EricksonLopez.Transaction.Analyzers` | `netstandard2.0` | N/A (Analyzer) | N/A | ✅ | Roslyn diagnostic analyzer enforcing `ELT001` (`IsAotCompatible=false`) |
 
-> 🛡️ **Target Framework & Lifecycle Policy**: First-class multi-targeting across `.NET 10` (Modern LTS), `.NET 9` (STS), and `.NET 8` (Enterprise LTS) is actively maintained across core coordinator and relational dialect packages, while integration packages with newer runtime dependencies (`EntityFrameworkCore` and `Resilience`) target `.NET 10.0`, and Roslyn analyzers target `.NET Standard 2.0`. Backward compatibility for multi-targeted packages is guaranteed until Microsoft officially reaches End-of-Life (EOL) for .NET 8 and .NET 9 in November 2026.
+> **Target Framework & Lifecycle Policy**: Pure `.NET 10` (`net10.0` Modern LTS) runtime floor with zero legacy polyfills and Native AOT & trimming compliance (`Full` AOT on 10 runtime packages; `Partial` AOT under `EX-AOT-PARTIAL` on `Dapper`, `SqlServer`, `Oracle`, and `EntityFrameworkCore`) — alongside `.NET Standard 2.0` (`netstandard2.0`) exclusively for the Roslyn analyzer (`EricksonLopez.Transaction.Analyzers`).
 
 ### Database Engine & Savepoint Capability Matrix
 
@@ -898,8 +921,8 @@ dotnet run --project benchmarks/EricksonLopez.Transaction.Benchmarks/EricksonLop
 | **SQL Server** | `EricksonLopez.Transaction.SqlServer` | `SAVE TRANSACTION`, `ROLLBACK TRANSACTION` | TempDB Row Versioning | Read-only connection string routing |
 | **MySQL** | `EricksonLopez.Transaction.MySql` | `SAVEPOINT`, `ROLLBACK TO SAVEPOINT` | InnoDB MVCC | `SET TRANSACTION READ ONLY;` |
 | **MariaDB** | `EricksonLopez.Transaction.MariaDb` | `SAVEPOINT`, `ROLLBACK TO SAVEPOINT` | InnoDB / Aria MVCC | `SET TRANSACTION READ ONLY;` |
-| **Oracle** | `EricksonLopez.Transaction.Oracle` | `SAVEPOINT`, `ROLLBACK TO SAVEPOINT` | Serialized / Read-Committed | `SET TRANSACTION READ ONLY;` |
-| **SQLite** | `EricksonLopez.Transaction.Sqlite` | `SAVEPOINT`, `RELEASE`, `ROLLBACK TO` | WAL Mode MVCC | `PRAGMA query_only = ON;` |
+| **Oracle** | `EricksonLopez.Transaction.Oracle` | `SAVEPOINT`, `ROLLBACK TO SAVEPOINT` | Serialized / Read-Committed | `SET TRANSACTION READ ONLY` |
+| **SQLite** | `EricksonLopez.Transaction.Sqlite` | `SAVEPOINT`, `ROLLBACK TO SAVEPOINT`, `RELEASE SAVEPOINT` | WAL Mode MVCC | No-op in `SqliteDialect` *(configure read-only via connection string)* |
 
 ### Concurrency Error Diagnostics & HTTP Status Mapping
 
@@ -907,9 +930,9 @@ Mapping relational concurrency failures and transaction coordinator signals to R
 
 | Concurrency Category | Dialect Codes / Exception | HTTP Status | Problem Details Type | Recommended Client Action |
 |---|---|:---:|---|---|
-| **Deadlock** | `40P01` (PG), `1205` (MSSQL/MySQL/MariaDB), `ORA-00060` (Oracle), `SQLITE_BUSY` (5) | `409 Conflict` | `https://httpstatuses.io/409` | Exponential backoff retry with jitter |
-| **Serialization Failure** | `40001` (PG), `3960`/`3961` (MSSQL), `1205` (MySQL/MariaDB), `ORA-08177` (Oracle), `SQLITE_LOCKED` (6) | `409 Conflict` | `https://httpstatuses.io/409` | Retry entire transaction boundary |
-| **Lock Timeout** | `55P03` (PG), `1222` (MSSQL), `1205` (MySQL/MariaDB), `ORA-30006` (Oracle), `SQLITE_BUSY` (5) | `504 Gateway Timeout` | `https://httpstatuses.io/504` | Optimize query execution, inspect lock contention |
+| **Deadlock** | `40P01` (PG), `1205` (MSSQL), `1213` (MySQL/MariaDB), `ORA-00060` (Oracle) *(SQLite surfaces lock contention via `IsBusyOrLocked`)* | `409 Conflict` | `https://httpstatuses.io/409` | Exponential backoff retry with jitter |
+| **Serialization Failure** | `40001` (PG), `3960`/`3961` (MSSQL), `ORA-08177` (Oracle) *(MySQL/MariaDB/SQLite lack dedicated `IsSerializationFailure`)* | `409 Conflict` | `https://httpstatuses.io/409` | Retry entire transaction boundary |
+| **Lock Timeout / Busy** | `55P03` (PG), `1222` (MSSQL), `1205` (MySQL/MariaDB), `ORA-30006` (Oracle), `SQLITE_BUSY` (`5`) / `SQLITE_LOCKED` (`6`) | `504 Gateway Timeout` | `https://httpstatuses.io/504` | Optimize query execution, inspect lock contention |
 | **Ambiguous Commit** | `TransactionCommitException (IsAmbiguous = true)` | `503 Service Unavailable` | `https://httpstatuses.io/503` | Idempotent reconciliation / Outbox verification |
 
 ---
@@ -921,11 +944,11 @@ Mapping relational concurrency failures and transaction coordinator signals to R
 ```mermaid
 flowchart TD
     subgraph Tier0 ["Tier 0: Pure Abstractions"]
-        Abs["EricksonLopez.Transaction.Abstractions<br/>(Pure BCL, Zero External Dependencies)"]
+        Abs["EricksonLopez.Transaction.Abstractions (Pure BCL)"]
     end
 
     subgraph Tier1 ["Tier 1: Core Coordinator Engine"]
-        Core["EricksonLopez.Transaction<br/>(TransactionManager, StateMachine, OpenTelemetry, DI)"]
+        Core["EricksonLopez.Transaction (TransactionManager, Autonomous, DeferredUoW, Diagnostics)"]
     end
 
     subgraph Tier2 ["Tier 2: Dialect Providers & Integrations"]
@@ -949,9 +972,7 @@ flowchart TD
     Testing --> Abs
     EFCore --> Abs
     Med --> Abs
-    Med --> ResultPkg
     Res --> Abs
-    PG --> Abs
     PG --> Core
     MSSQL --> Abs
     MSSQL --> Core
@@ -969,18 +990,18 @@ flowchart TD
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Created: Instantiate Scope
-    Created --> Active: BeginTransactionAsync()
-    
-    Active --> Committed: CommitAsync() [Success]
-    Active --> RolledBack: RollbackAsync() [Explicit / Failure]
-    Active --> Failed: Exception during Commit (Ambiguous State)
-    
-    Committed --> Disposed: DisposeAsync()
-    RolledBack --> Disposed: DisposeAsync()
-    Failed --> Disposed: DisposeAsync()
-    
-    Active --> RolledBack: DisposeAsync() without Commit (Auto-Rollback)
+    [*] --> Created: "Instantiate Scope"
+    Created --> Active: "BeginTransactionAsync()"
+
+    Active --> Committed: "CommitAsync() [Success]"
+    Active --> RolledBack: "RollbackAsync() [Explicit / Failure]"
+    Active --> Failed: "Exception during Commit (Ambiguous State)"
+
+    Committed --> Disposed: "DisposeAsync()"
+    RolledBack --> Disposed: "DisposeAsync()"
+    Failed --> Disposed: "DisposeAsync()"
+
+    Active --> RolledBack: "DisposeAsync() without Commit (Auto-Rollback)"
     Disposed --> [*]
 ```
 
@@ -989,27 +1010,27 @@ stateDiagram-v2
 ```mermaid
 sequenceDiagram
     autonumber
-    participant App as Application Service
-    participant TM as TransactionManager (AsyncLocal)
-    participant R1 as OrderRepository
-    participant R2 as OutboxRepository
-    participant DB as Relational Database
+    participant App as "Application Service"
+    participant TM as "TransactionManager (AsyncLocal)"
+    participant R1 as "OrderRepository"
+    participant R2 as "OutboxRepository"
+    participant DB as "Relational Database"
 
-    App->>TM: ExecuteAsync(operation, options)
-    TM->>DB: Open DbConnection & BeginTransactionAsync()
-    TM->>TM: Set AsyncLocal<ITransactionContext>
-    TM->>App: Invoke operation(context)
-    
-    App->>R1: SaveOrderAsync(order)
-    R1->>DB: Execute SQL on ambient context.Transaction
-    
-    App->>R2: SaveOutboxMessageAsync(message)
-    R2->>DB: Execute SQL on ambient context.Transaction
-    
-    App-->>TM: Return Success
-    TM->>DB: CommitAsync()
-    TM->>TM: Restore previous AsyncLocal context
-    TM-->>App: Completed
+    App->>TM: "ExecuteAsync(operation, options)"
+    TM->>DB: "Open DbConnection & BeginTransactionAsync()"
+    TM->>TM: "Set AsyncLocal<ITransactionContext>"
+    TM->>App: "Invoke operation(context)"
+
+    App->>R1: "SaveOrderAsync(order)"
+    R1->>DB: "Execute SQL on ambient context.Transaction"
+
+    App->>R2: "SaveOutboxMessageAsync(message)"
+    R2->>DB: "Execute SQL on ambient context.Transaction"
+
+    App-->>TM: "Return Success"
+    TM->>DB: "CommitAsync()"
+    TM->>TM: "Restore previous AsyncLocal context"
+    TM-->>App: "Completed"
 ```
 
 ### Nested Savepoint Scope Coordination
@@ -1035,6 +1056,14 @@ flowchart TD
     Failure --> Fallback
     Fallback --> Commit
 ```
+
+### Transaction & Distributed Safety Boundaries
+
+1. **Preconditions**: Valid `IDbConnectionFactory` / delegate and positive `TransactionOptions.Timeout` (when set); `NestedTransactionBehavior.Suppress` requires parameterless `ExecuteAsync(Func<Task>, ...)` overloads; active ADO.NET connections/transactions must be awaited sequentially (never concurrently via `Task.WhenAll`).
+2. **Consistency Boundary**: Single-database ACID coordination via `DbConnection`/`DbTransaction` and SQL `SAVEPOINT`s; distributed Two-Phase Commit (2PC / MSDTC) is explicitly rejected in favor of `EricksonLopez.Outbox` + `EricksonLopez.Idempotency` (within-store atomicity vs at-least-once network delivery).
+3. **Failure Model**: Domain failures returned through `EricksonLopez.Result` (`ExecuteResultAsync` / `TransactionPipelineBehavior`) roll back deterministically without throwing exceptions (unless `CommitOnFailure` / `ICommitOnFailureCommand` is configured); driver/protocol errors raise typed exceptions (`TransactionCommitException`, `TransactionTimeoutException`, `TransactionStateException`).
+4. **Temporal & Scope Semantics**: Linked timeout budgets cancel in-flight execution before `CommitAsync`; `UseSavepoint` isolates inner rollbacks; `JoinExisting` marks `SetRollbackOnly`; `RequireNew` and `AutonomousTransactionRunner` open isolated connections that survive outer rollbacks.
+5. **Safety & Liveness**: Lock-free CAS `TransactionStateMachine` prevents double-commit/double-rollback, `DisposeAsync()` auto-rolls back uncommitted scopes, and post-dispatch commit socket drops (`TransactionCommitException.IsAmbiguous == true`) are marked non-transient across all 6 dialect classifiers so callers reconcile idempotently instead of blindly retrying.
 
 ---
 
@@ -1098,11 +1127,14 @@ flowchart TD
 
 - 🧱 [**EricksonLopez.SharedKernel**](https://github.com/ericksonlopezf/dotnet-shared-kernel) — Domain Primitives, Value Objects, Specifications, and Domain Events.
 - ⚡ [**EricksonLopez.Result**](https://github.com/ericksonlopezf/dotnet-result) — High-Performance Struct-Based Result Pattern & Railway-Oriented Programming.
+- 💳 **EricksonLopez.Transaction** — Ambient Database Transaction Coordination, Savepoints, and Ambiguous Commit Detection.
 - 🔍 [**EricksonLopez.Specification**](https://github.com/ericksonlopezf/dotnet-specification) — Composable, Native AOT-First Specification Pattern.
 - 📬 [**EricksonLopez.Mediator**](https://github.com/ericksonlopezf/dotnet-mediator) — Zero-Allocation In-Memory Mediator and Command Pipeline.
 - 🔑 [**EricksonLopez.Idempotency**](https://github.com/ericksonlopezf/dotnet-idempotency) — Enterprise Idempotent Request Processing & Distributed Locks.
 - 🏢 [**EricksonLopez.MultiTenancy**](https://github.com/ericksonlopezf/dotnet-multitenancy) — Multi-Tenant Isolation with PostgreSQL Row-Level Security.
 - ⏱️ [**EricksonLopez.Concurrency**](https://github.com/ericksonlopezf/dotnet-concurrency) — Optimistic Concurrency Control, Checked Versions, and Conflict Resolution.
+
+Explore the complete ecosystem at [https://ericksonlopez.dev](https://ericksonlopez.dev).
 
 ---
 
@@ -1113,7 +1145,7 @@ Contributions, issue reports, and pull requests are welcome!
 ### Local Development Setup
 
 1. **Prerequisites**:
-   - .NET 8.0, .NET 9.0, and .NET 10.0 SDKs
+   - .NET 10.0 SDK (`10.0.100` or later, pinned via `global.json`)
    - PowerShell 7+ (`pwsh`)
 
 2. **Build and Test**:

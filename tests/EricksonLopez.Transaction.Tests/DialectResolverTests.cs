@@ -73,8 +73,8 @@ namespace EricksonLopez.Transaction.Tests
         {
             var dialect = new OracleDialect();
 
-            dialect.GetSavepointCreationSql("sp_test").Should().Be("SAVEPOINT sp_test;");
-            dialect.GetSavepointRollbackSql("sp_test").Should().Be("ROLLBACK TO SAVEPOINT sp_test;");
+            dialect.GetSavepointCreationSql("sp_test").Should().Be("SAVEPOINT sp_test");
+            dialect.GetSavepointRollbackSql("sp_test").Should().Be("ROLLBACK TO SAVEPOINT sp_test");
             dialect.GetSavepointReleaseSql("sp_test").Should().BeNull();
         }
 
@@ -101,7 +101,7 @@ namespace EricksonLopez.Transaction.Tests
             await dialect.ApplyReadOnlyModeAsync(conn, tx, CancellationToken.None);
 
             conn.LastCreatedCommand.Should().NotBeNull();
-            conn.LastCreatedCommand!.CommandText.Should().Be("SET TRANSACTION READ ONLY;");
+            conn.LastCreatedCommand!.CommandText.Should().Be("SET TRANSACTION READ ONLY");
             conn.LastCreatedCommand.Transaction.Should().BeSameAs(tx);
         }
 

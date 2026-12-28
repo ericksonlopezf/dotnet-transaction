@@ -11,11 +11,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace EricksonLopez.Transaction.Showcase.Levels;
 
-/// <summary>
-/// Level 07: Scalability, Concurrency &amp; OpenTelemetry Observability.
-/// Demonstrates multi-threaded transactional throughput, Native AOT invariants, and complete
-/// TransactionDiagnostics public API coverage (ActivitySource, Meter, all static methods).
-/// </summary>
 public sealed class Level7_Scalability : ILevel
 {
     public int LevelNumber => 7;
@@ -31,7 +26,7 @@ public sealed class Level7_Scalability : ILevel
         Console.WriteLine("================================================================================");
         Console.ResetColor();
 
-        // ─── 1. TransactionDiagnostics — Complete Public API Coverage ────────────
+        // 1. TransactionDiagnostics — Complete Public API Coverage
 
         Console.WriteLine("[1] TransactionDiagnostics — Complete Public API Coverage:\n");
 
@@ -96,7 +91,7 @@ public sealed class Level7_Scalability : ILevel
         Console.WriteLine("    - transactions.savepoints.rolled_back (Counter<long>)");
         Console.WriteLine("    - transactions.savepoints.released  (Counter<long>)\n");
 
-        // ─── 2. High-Throughput Concurrent Execution ────────────────────────────
+        // 2. High-Throughput Concurrent Execution
 
         using var masterConnection = new SqliteConnection("Data Source=scalability;Mode=Memory;Cache=Shared");
         await masterConnection.OpenAsync(cancellationToken);
@@ -141,7 +136,7 @@ public sealed class Level7_Scalability : ILevel
         int insertedCount = await masterConnection.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM counters;");
         Console.WriteLine($"  -> Successfully executed {insertedCount} transactions in {sw.ElapsedMilliseconds}ms ({sw.ElapsedMilliseconds / (double)parallelCount:F2}ms/tx avg)");
 
-        // ─── 3. Native AOT & Trimming Invariants ─────────────────────────────────
+        // 3. Native AOT & Trimming Invariants
 
         Console.WriteLine("\n[3] Native AOT & Trimming Architecture Invariants:");
         Console.WriteLine("  ✔ Zero dynamic code generation (No System.Reflection.Emit).");

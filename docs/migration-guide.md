@@ -132,13 +132,16 @@ catch
 await _transactionManager.ExecuteAsync(async context =>
 {
     // Enlist DbContext in the active transaction
-    _dbContext.EnlistInTransaction(context);
+    await _dbContext.UseTransactionAsync(context, context.CancellationToken);
 
     _dbContext.Orders.Add(order);
     await _dbContext.SaveChangesAsync(context.CancellationToken);
 
-    // Seamless Dapper query on the exact same connection and transaction
-    await context.ExecuteAsync("INSERT INTO audit_log ...", new { ... });
+    // Dapper query executing on the exact same connection and transaction
+    await context.ExecuteAsync(
+        "INSERT INTO audit_log (order_id) VALUES (@OrderId);",
+        new { OrderId = order.Id },
+        cancellationToken: context.CancellationToken);
 });
 ```
 
@@ -150,13 +153,13 @@ await _transactionManager.ExecuteAsync(async context =>
 `Dapper.Transaction` is an unmaintained wrapper with no nested savepoint support, no OpenTelemetry tracing, no Native AOT support, and no error classification.
 
 ### Migration Steps:
-1. Replace package reference:
+1. Replace package reference (managing package versions via `Directory.Packages.props`):
    ```xml
    <!-- Remove -->
-   <PackageReference Include="Dapper.Transaction" Version="..." />
-   
+   <PackageReference Include="Dapper.Transaction" />
+
    <!-- Add -->
-   <PackageReference Include="EricksonLopez.Transaction.Dapper" Version="2.0.0" />
+   <PackageReference Include="EricksonLopez.Transaction.Dapper" />
    ```
 2. Replace static extension calls with `context.ExecuteAsync(...)`, `context.QueryAsync(...)`, or `context.AsCommand(...)`.
 3. Benefit from automatic connection disposal, OpenTelemetry tracing spans, and compile-time Roslyn analyzers.

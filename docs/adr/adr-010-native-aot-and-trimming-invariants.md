@@ -11,9 +11,9 @@ Accepted
 
 ## Decision
 All packages in `EricksonLopez.Transaction` enforce:
-1. `EnableTrimAnalyzer = true` and `IsAotCompatible = true` in `Directory.Build.props`.
+1. `EnableTrimAnalyzer = true` and `IsAotCompatible = true` in `Directory.Build.props` across all 14 `net10.0` runtime/testing libraries (`EricksonLopez.Transaction.Analyzers` targets `netstandard2.0` with `IsAotCompatible=false` / `EnableTrimAnalyzer=false` as a compile-time Roslyn analyzer, and `samples/Showcase` sets `IsAotCompatible=false` due to interactive Dapper/EF demo helpers; Native AOT is verified by `tests/EricksonLopez.Transaction.AotSmokeTest`).
 2. `TreatWarningsAsErrors = true`: Any trimmer warning breaks the build.
-3. Explicit `[DynamicallyAccessedMembers]` annotations on dependency injection extensions.
+3. Explicit `[DynamicallyAccessedMembers]` annotations on dependency injection extensions; upstream `Partial AOT` exemptions apply when consuming `Dapper`, `EntityFrameworkCore`, `SqlServer`, or `Oracle` (`docs/aot.md`).
 4. Zero runtime code emission, zero reflection over private members, and zero dynamic dispatch.
 
 ## Consequences

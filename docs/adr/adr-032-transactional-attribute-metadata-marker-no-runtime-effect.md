@@ -23,7 +23,7 @@ A foundational question arose: should `TransactionPipelineBehavior` use reflecti
 ```csharp
 if (request is ITransactionalCommandOptions transactionalOptions)
 {
-    options = transactionalOptions.Options;
+    options = transactionalOptions.TransactionOptions;
 }
 ```
 

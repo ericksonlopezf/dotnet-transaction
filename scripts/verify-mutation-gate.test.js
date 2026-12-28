@@ -353,3 +353,64 @@ console.log('Running tests for verify-mutation-gate.js...\n');
   assert.strictEqual(res.needsStryker, true, 'needsStryker should be true when src/ code was modified');
   console.log('✅ Test 9 Passed: verifyMutationGate triggers conditional run when src/ code was modified');
 })();
+
+// Test 10: Fail-closed when compareCommits throws API error
+(async () => {
+  const freshDate = new Date().toISOString();
+  const mockContext = {
+    repo: { owner: 'ericksonlopezf', repo: 'dotnet-transaction' },
+    sha: 'headSha9999999'
+  };
+  const mockGithub = {
+    rest: {
+      repos: {
+        listCommits: async () => ({ data: [{ sha: 'oldSha1111111' }] }),
+        getCombinedStatusForRef: async () => ({
+          data: {
+            statuses: [{
+              context: 'mutation-testing/stryker',
+              state: 'success',
+              description: 'Score: 100% - ✅ HIGH',
+              updated_at: freshDate
+            }]
+          }
+        }),
+        compareCommits: async () => { throw new Error('GitHub API 503'); }
+      }
+    }
+  };
+  const res = await verifyMutationGate({ github: mockGithub, context: mockContext, core: {} });
+  assert.strictEqual(res.needsStryker, true, 'Should fail closed when compareCommits throws');
+  assert.strictEqual(res.canProceed, false);
+  console.log('✅ Test 10 Passed: verifyMutationGate fails closed when compareCommits throws');
+})().catch(err => { console.error(err); process.exit(1); });
+
+// Test 11: Latest failed workflow run is not bypassed by an older successful run
+(async () => {
+  const freshDate = new Date().toISOString();
+  const mockContext = {
+    repo: { owner: 'ericksonlopezf', repo: 'dotnet-transaction' },
+    sha: 'latestFailedSha'
+  };
+  const mockGithub = {
+    rest: {
+      repos: {
+        listCommits: async () => ({ data: [] })
+      },
+      actions: {
+        listWorkflowRuns: async () => ({
+          data: {
+            workflow_runs: [
+              { id: 200, head_sha: 'latestFailedSha', conclusion: 'failure', updated_at: freshDate, html_url: 'https://example.test/200' },
+              { id: 199, head_sha: 'latestFailedSha', conclusion: 'success', updated_at: freshDate, html_url: 'https://example.test/199' }
+            ]
+          }
+        })
+      }
+    }
+  };
+  const res = await verifyMutationGate({ github: mockGithub, context: mockContext, core: {} });
+  assert.strictEqual(res.needsStryker, true, 'Latest failed workflow run must require re-running Stryker');
+  assert.strictEqual(res.canProceed, false);
+  console.log('✅ Test 11 Passed: verifyMutationGate evaluates latest workflow run rather than stale success');
+})().catch(err => { console.error(err); process.exit(1); });

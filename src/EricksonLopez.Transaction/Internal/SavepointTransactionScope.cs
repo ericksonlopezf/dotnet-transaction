@@ -36,7 +36,12 @@ internal sealed class SavepointTransactionScope : ITransaction
     /// <inheritdoc/>
     public async Task CommitAsync(CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed == 1, this);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) == 1, this);
+
+        if (_stateMachine.CurrentState != TransactionState.Active)
+        {
+            throw new TransactionStateException(_stateMachine.CurrentState, "Commit");
+        }
 
         try
         {
@@ -53,7 +58,17 @@ internal sealed class SavepointTransactionScope : ITransaction
     /// <inheritdoc/>
     public async Task RollbackAsync(CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed == 1, this);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) == 1, this);
+
+        if (_stateMachine.CurrentState is TransactionState.RolledBack or TransactionState.Disposed)
+        {
+            return;
+        }
+
+        if (_stateMachine.CurrentState == TransactionState.Committed)
+        {
+            throw new TransactionStateException(TransactionState.Committed, "Rollback");
+        }
 
         try
         {
@@ -63,6 +78,7 @@ internal sealed class SavepointTransactionScope : ITransaction
         catch (Exception ex)
         {
             _stateMachine.TransitionToFailed();
+            _parentContext.SetRollbackOnly($"Failed to rollback to savepoint '{_savepoint.Name}': {ex.Message}");
             throw new TransactionRollbackException($"Failed to rollback to savepoint '{_savepoint.Name}'.", ex);
         }
     }
@@ -70,7 +86,7 @@ internal sealed class SavepointTransactionScope : ITransaction
     /// <inheritdoc/>
     public Task<ISavepoint> CreateSavepointAsync(string name, CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed == 1, this);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) == 1, this);
         return _parentContext.CreateSavepointAsync(name, cancellationToken);
     }
 
@@ -88,9 +104,12 @@ internal sealed class SavepointTransactionScope : ITransaction
             {
                 await _savepoint.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
             }
-            catch
+            catch (Exception ex)
             {
-                // Silently swallow rollback errors during disposal
+                // If rolling back to the savepoint fails during disposal, the parent physical transaction
+                // may contain half-applied changes or an aborted SQLSTATE (25P02 / XACT_STATE -1).
+                // Mark the parent rollback-only so it cannot commit corrupted partial state.
+                _parentContext.SetRollbackOnly($"Failed to auto-rollback savepoint '{_savepoint.Name}' during disposal: {ex.Message}");
             }
         }
 

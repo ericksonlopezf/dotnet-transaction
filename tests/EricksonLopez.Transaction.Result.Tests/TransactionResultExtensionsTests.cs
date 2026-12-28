@@ -322,4 +322,29 @@ public sealed class TransactionResultExtensionsTests
 
         await act.Should().ThrowAsync<OperationCanceledException>();
     }
+
+    [Fact]
+    public async Task ExecuteResultAsync_WhenTimeoutExpiresWithoutOperationCheckingToken_ShouldThrowTransactionTimeoutExceptionBeforeCommit()
+    {
+        var fakeManager = new FakeTransactionManager();
+        var options = new TransactionOptions { Timeout = TimeSpan.FromMilliseconds(30) };
+
+        Func<Task> actNonGeneric = () => fakeManager.ExecuteResultAsync(async () =>
+        {
+            await Task.Delay(120);
+            return ResultInstance.Success();
+        }, options);
+
+        Func<Task> actGeneric = () => fakeManager.ExecuteResultAsync<int>(async () =>
+        {
+            await Task.Delay(120);
+            return Result<int>.Success(42);
+        }, options);
+
+        await actNonGeneric.Should().ThrowAsync<Exceptions.TransactionTimeoutException>();
+        await actGeneric.Should().ThrowAsync<Exceptions.TransactionTimeoutException>();
+        fakeManager.StartedTransactions.Should().HaveCount(2);
+        fakeManager.StartedTransactions[0].CommitCount.Should().Be(0);
+        fakeManager.StartedTransactions[1].CommitCount.Should().Be(0);
+    }
 }

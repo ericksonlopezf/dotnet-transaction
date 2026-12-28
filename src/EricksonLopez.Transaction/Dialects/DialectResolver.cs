@@ -9,7 +9,7 @@ namespace EricksonLopez.Transaction.Dialects;
 /// </summary>
 internal static class DialectResolver
 {
-    private static readonly IDatabaseDialect[] DefaultDialects = 
+    private static readonly IDatabaseDialect[] DefaultDialects =
     [
         new PostgreSqlDialect(),
         new SqlServerDialect(),

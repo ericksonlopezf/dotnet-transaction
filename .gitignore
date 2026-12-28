@@ -17,6 +17,7 @@ aot-output/
 # Ignore private signing keys by default while preserving public repository keys
 *.snk
 !EricksonLopez.snk
+!EricksonLopez.public.snk
 !public.snk
 !*.pub.snk
 *.pfx

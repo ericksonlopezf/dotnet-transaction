@@ -2,7 +2,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFrameworks>net10.0</TargetFrameworks>
+    <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>EricksonLopez.Transaction.Resilience</RootNamespace>
     <AssemblyName>EricksonLopez.Transaction.Resilience</AssemblyName>
     <Description>Polly resilience extensions for handling ambiguous transaction commits.</Description>

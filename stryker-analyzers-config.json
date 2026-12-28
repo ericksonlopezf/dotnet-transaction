@@ -4,10 +4,6 @@
       "ConfigureAwait",
       "Dispose"
     ],
-    "ignore-mutations": [
-      "String",
-      "Initializer"
-    ],
     "test-projects": [
       "EricksonLopez.Transaction.Analyzers.Tests.csproj"
     ],

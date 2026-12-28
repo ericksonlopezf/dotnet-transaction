@@ -2,14 +2,26 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFrameworks>netstandard2.0</TargetFrameworks>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <RootNamespace>EricksonLopez.Transaction.Analyzers</RootNamespace>
+    <AssemblyName>EricksonLopez.Transaction.Analyzers</AssemblyName>
+    <PackageId>EricksonLopez.Transaction.Analyzers</PackageId>
+    <Description>Roslyn static code analyzers enforcing transaction and connection lifecycle safety for EricksonLopez.Transaction (ELT001).</Description>
     <NoWarn>$(NoWarn);RS2008</NoWarn>
     <IsAotCompatible>false</IsAotCompatible>
     <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
     <IsRoslynComponent>true</IsRoslynComponent>
-    <PackageTags>$(CommonPackageTags);roslyn;analyzer;roslyn-analyzer;code-analysis;static-analysis;diagnostic-analyzer</PackageTags>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <DevelopmentDependency>true</DevelopmentDependency>
+    <IncludeSymbols>false</IncludeSymbols>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <PackageTags>$(CommonPackageTags);transaction;roslyn;analyzers;code-analysis;static-analysis;diagnostics</PackageTags>
   </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="$(BaseOutputPath)$(Configuration)\netstandard2.0\$(AssemblyName).dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" PrivateAssets="all" />

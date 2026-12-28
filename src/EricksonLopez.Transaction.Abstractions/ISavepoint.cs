@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 namespace EricksonLopez.Transaction;
 
 /// <summary>
-/// Represents a named savepoint within an active transaction, enabling partial rollback without aborting the outer transaction.
+/// Defines a named savepoint within an active transaction, enabling partial rollback without aborting the outer transaction.
 /// </summary>
 public interface ISavepoint : IAsyncDisposable
 {

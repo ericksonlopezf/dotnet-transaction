@@ -1,12 +1,12 @@
 # Level 03: Real-World Business Use Cases & Explicit Lifecycles
 
-> **Level:** 03 | **Category:** Intermediate | **Executable Reference:** [`Level3_RealUseCases.cs`](file:///d:/DevData/ericksonlopez.dev/dotnet-transaction/samples/Showcase/Levels/Level3_RealUseCases.cs)
+> **Level:** 03 | **Category:** Intermediate | **Executable Reference:** [`Level3_RealUseCases.cs`](../../samples/Showcase/Levels/Level3_RealUseCases.cs)
 
 ---
 
 ## 1. Clean Architecture Multi-Repository Coordination
 
-In Clean Architecture and Domain-Driven Design (DDD), Application Use Cases (or Handlers) coordinate business operations across multiple repositories. Individual repositories MUST NOT manage transaction lifecycles—they simply receive [`ITransactionContext`](file:///d:/DevData/ericksonlopez.dev/dotnet-transaction/src/EricksonLopez.Transaction.Abstractions/ITransactionContext.cs) and execute queries.
+In Clean Architecture and Domain-Driven Design (DDD), Application Use Cases (or Handlers) coordinate business operations across multiple repositories. Individual repositories MUST NOT manage transaction lifecycles—they simply receive [`ITransactionContext`](../../src/EricksonLopez.Transaction.Abstractions/ITransactionContext.cs) and execute queries.
 
 ```csharp
 public sealed class PlaceOrderUseCase

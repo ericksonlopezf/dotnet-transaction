@@ -1,13 +1,17 @@
 // Copyright © Erickson Lopez. MIT License.
 using System;
 using System.Data.Common;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace EricksonLopez.Transaction.Dialects;
 
-internal sealed class MySqlDialect : IDatabaseDialect
+internal sealed class MySqlDialect : IDatabaseDialect, IPreBeginTransactionDialect
 {
+    private static readonly object PreAppliedMarker = new();
+    private readonly ConditionalWeakTable<DbConnection, object> _preConfiguredConnections = new();
+
     public bool CanHandle(DbConnection connection)
     {
         string? fullName = connection.GetType().FullName;
@@ -15,18 +19,33 @@ internal sealed class MySqlDialect : IDatabaseDialect
                fullName?.StartsWith("MySql.Data.MySqlClient.", StringComparison.Ordinal) == true;
     }
 
-    public async Task ApplyReadOnlyModeAsync(DbConnection connection, DbTransaction transaction, CancellationToken cancellationToken = default)
+    public async Task ApplyPreBeginReadOnlyModeAsync(DbConnection connection, CancellationToken cancellationToken = default)
     {
-        try
+        ArgumentNullException.ThrowIfNull(connection);
+        DbCommand cmd = connection.CreateCommand();
+        await using (cmd.ConfigureAwait(false))
         {
-            await using DbCommand cmd = connection.CreateCommand();
-            cmd.Transaction = transaction;
             cmd.CommandText = "SET TRANSACTION READ ONLY;";
             await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
-        catch
+
+        _preConfiguredConnections.AddOrUpdate(connection, PreAppliedMarker);
+    }
+
+    public async Task ApplyReadOnlyModeAsync(DbConnection connection, DbTransaction transaction, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        if (_preConfiguredConnections.Remove(connection))
         {
-            // Silently ignore if not supported by driver in current state
+            return;
+        }
+
+        DbCommand cmd = connection.CreateCommand();
+        await using (cmd.ConfigureAwait(false))
+        {
+            cmd.Transaction = transaction;
+            cmd.CommandText = "SET TRANSACTION READ ONLY;";
+            await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
     }
 

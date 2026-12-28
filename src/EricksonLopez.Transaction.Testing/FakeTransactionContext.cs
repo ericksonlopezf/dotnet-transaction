@@ -19,6 +19,9 @@ public sealed class FakeTransactionContext : ITransactionContext
 {
     private readonly List<ITransactionEnlistment> _enlistments = new();
     private readonly List<string> _createdSavepoints = new();
+    private readonly Lock _lock = new();
+    private volatile bool _isRollbackOnly;
+    private string? _rollbackOnlyReason;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="FakeTransactionContext"/> class.
@@ -58,27 +61,56 @@ public sealed class FakeTransactionContext : ITransactionContext
     public CancellationToken CancellationToken { get; init; }
 
     /// <inheritdoc/>
-    public IReadOnlyList<ITransactionEnlistment> Enlistments => _enlistments.ToArray();
+    public IReadOnlyList<ITransactionEnlistment> Enlistments
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _enlistments.ToArray();
+            }
+        }
+    }
 
     /// <inheritdoc/>
-    public bool IsRollbackOnly { get; set; }
+    public bool IsRollbackOnly
+    {
+        get => _isRollbackOnly;
+        set => _isRollbackOnly = value;
+    }
+
+    internal string? RollbackOnlyReason => Volatile.Read(ref _rollbackOnlyReason);
 
     /// <inheritdoc/>
     public void SetRollbackOnly(string reason)
     {
-        IsRollbackOnly = true;
+        Interlocked.CompareExchange(ref _rollbackOnlyReason, reason ?? string.Empty, null);
+        _isRollbackOnly = true;
     }
 
     /// <summary>
     /// Gets the read-only collection of savepoint names created within this context.
     /// </summary>
-    public IReadOnlyList<string> CreatedSavepoints => _createdSavepoints.ToArray();
+    public IReadOnlyList<string> CreatedSavepoints
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _createdSavepoints.ToArray();
+            }
+        }
+    }
 
     /// <inheritdoc/>
     public Task<ISavepoint> CreateSavepointAsync(string name, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        _createdSavepoints.Add(name);
+        lock (_lock)
+        {
+            _createdSavepoints.Add(name);
+        }
+
         return Task.FromResult<ISavepoint>(new FakeSavepoint(name));
     }
 
@@ -86,10 +118,19 @@ public sealed class FakeTransactionContext : ITransactionContext
     public void Enlist(ITransactionEnlistment enlistment)
     {
         ArgumentNullException.ThrowIfNull(enlistment);
-        _enlistments.Add(enlistment);
+        lock (_lock)
+        {
+            _enlistments.Add(enlistment);
+        }
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Completes immediately as a no-op because this in-memory test double holds no unmanaged database connection or transaction handles.
+    /// </summary>
+    /// <remarks>
+    /// Calling this method multiple times is safe and idempotent.
+    /// </remarks>
+    /// <returns>A synchronously completed <see cref="ValueTask"/>.</returns>
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     private sealed class FakeSavepoint : ISavepoint

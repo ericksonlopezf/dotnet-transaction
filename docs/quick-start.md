@@ -148,5 +148,5 @@ Result<OrderSummary> result = await transactionManager.ExecuteResultAsync(async 
 
 ## Next Steps
 - Learn how to configure isolation levels and timeouts in [Getting Started](getting-started.md).
-- Explore nested transactions and savepoints in [Cookbook: Recipe 03](cookbook.md#recipe-03-nested-savepoint-isolation-and-partial-rollback).
-- Check out the full 11-level executable showcase in [`samples/Showcase`](../samples/Showcase).
+- Explore nested transactions and savepoints in [Cookbook: Recipe 03](cookbook.md#recipe-03-resilient-batch-ingestion-with-hierarchical-savepoints).
+- Check out the full 12-level executable showcase in [`samples/Showcase`](../samples/Showcase).

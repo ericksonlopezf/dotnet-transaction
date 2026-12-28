@@ -11,10 +11,12 @@ namespace EricksonLopez.Transaction.Internal;
 internal sealed class SuppressedTransactionScope : ITransaction
 {
     private readonly ITransactionContext? _previousContext;
-    private readonly AsyncLocal<ITransactionContext?> _ambientContextHolder;
+    private readonly AsyncLocal<ITransactionContext?>? _ambientContextHolder;
     private readonly TransactionStateMachine _stateMachine;
     private readonly Action? _onDisposed;
     private readonly bool _previousSuppressed;
+    private readonly bool _previousManagedSuppressed;
+    private readonly bool _isUnmanaged;
     private int _disposed;
 
     public SuppressedTransactionScope(
@@ -25,13 +27,28 @@ internal sealed class SuppressedTransactionScope : ITransaction
         _previousContext = previousContext;
         _ambientContextHolder = ambientContextHolder ?? throw new ArgumentNullException(nameof(ambientContextHolder));
         _onDisposed = onDisposed;
+        _isUnmanaged = true;
         _stateMachine = new TransactionStateMachine(TransactionState.Active);
         TransactionId = Guid.NewGuid();
 
-        // Suppress the ambient context and mark suppression active
         _previousSuppressed = TransactionManager.IsSuppressedHolder.Value;
+        _previousManagedSuppressed = TransactionManager.IsManagedSuppressedHolder.Value;
         TransactionManager.IsSuppressedHolder.Value = true;
+        TransactionManager.IsManagedSuppressedHolder.Value = false;
         _ambientContextHolder.Value = null;
+    }
+
+    internal SuppressedTransactionScope(Action onDisposed)
+    {
+        _onDisposed = onDisposed;
+        _isUnmanaged = false;
+        _stateMachine = new TransactionStateMachine(TransactionState.Active);
+        TransactionId = Guid.NewGuid();
+
+        _previousSuppressed = TransactionManager.IsSuppressedHolder.Value;
+        _previousManagedSuppressed = TransactionManager.IsManagedSuppressedHolder.Value;
+        TransactionManager.IsSuppressedHolder.Value = true;
+        TransactionManager.IsManagedSuppressedHolder.Value = true;
     }
 
     /// <inheritdoc/>
@@ -46,7 +63,7 @@ internal sealed class SuppressedTransactionScope : ITransaction
     /// <inheritdoc/>
     public Task CommitAsync(CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed == 1, this);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) == 1, this);
         _stateMachine.TransitionToCommitted();
         return Task.CompletedTask;
     }
@@ -54,7 +71,7 @@ internal sealed class SuppressedTransactionScope : ITransaction
     /// <inheritdoc/>
     public Task RollbackAsync(CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed == 1, this);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) == 1, this);
         _stateMachine.TransitionToRolledBack();
         return Task.CompletedTask;
     }
@@ -62,7 +79,7 @@ internal sealed class SuppressedTransactionScope : ITransaction
     /// <inheritdoc/>
     public Task<ISavepoint> CreateSavepointAsync(string name, CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed == 1, this);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) == 1, this);
         return Task.FromException<ISavepoint>(new InvalidOperationException("Cannot create savepoints on a suppressed transaction scope."));
     }
 
@@ -75,7 +92,12 @@ internal sealed class SuppressedTransactionScope : ITransaction
         }
 
         TransactionManager.IsSuppressedHolder.Value = _previousSuppressed;
-        _ambientContextHolder.Value = _previousContext;
+        TransactionManager.IsManagedSuppressedHolder.Value = _previousManagedSuppressed;
+        if (_isUnmanaged)
+        {
+            _ambientContextHolder!.Value = _previousContext;
+        }
+
         _onDisposed?.Invoke();
 
         if (_stateMachine.CurrentState == TransactionState.Active)

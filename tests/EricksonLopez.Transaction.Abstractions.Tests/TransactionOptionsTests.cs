@@ -17,6 +17,9 @@ public sealed class TransactionOptionsTests
         options.Timeout.Should().BeNull();
         options.ReadOnly.Should().BeFalse();
         options.TransactionName.Should().BeNull();
+        options.OwnsConnection.Should().BeTrue();
+        options.SanitizeTelemetryMetadata.Should().BeFalse();
+        new TransactionOptions().OwnsConnection.Should().BeTrue();
     }
 
     [Fact]
@@ -29,6 +32,7 @@ public sealed class TransactionOptionsTests
         options.Timeout.Should().BeNull();
         options.ReadOnly.Should().BeFalse();
         options.TransactionName.Should().BeNull();
+        options.OwnsConnection.Should().BeTrue();
     }
 
     [Fact]
@@ -41,6 +45,7 @@ public sealed class TransactionOptionsTests
         options.NestedBehavior.Should().Be(NestedTransactionBehavior.UseSavepoint);
         options.Timeout.Should().BeNull();
         options.TransactionName.Should().BeNull();
+        options.OwnsConnection.Should().BeTrue();
     }
 
     [Fact]
@@ -54,6 +59,7 @@ public sealed class TransactionOptionsTests
         options.NestedBehavior.Should().Be(NestedTransactionBehavior.UseSavepoint);
         options.ReadOnly.Should().BeFalse();
         options.TransactionName.Should().BeNull();
+        options.OwnsConnection.Should().BeTrue();
     }
 
     [Fact]
@@ -66,7 +72,9 @@ public sealed class TransactionOptionsTests
             NestedBehavior = NestedTransactionBehavior.JoinExisting,
             ReadOnly = true,
             Timeout = timeout,
-            TransactionName = "CustomTx"
+            TransactionName = "CustomTx",
+            OwnsConnection = false,
+            SanitizeTelemetryMetadata = true
         };
 
         options.IsolationLevel.Should().Be(TransactionIsolationLevel.Snapshot);
@@ -74,6 +82,8 @@ public sealed class TransactionOptionsTests
         options.ReadOnly.Should().BeTrue();
         options.Timeout.Should().Be(timeout);
         options.TransactionName.Should().Be("CustomTx");
+        options.OwnsConnection.Should().BeFalse();
+        options.SanitizeTelemetryMetadata.Should().BeTrue();
     }
 
     [Fact]

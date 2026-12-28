@@ -5,6 +5,7 @@ using System.Data;
 using System.Threading;
 using System.Threading.Tasks;
 using Dapper;
+using EricksonLopez.Transaction.Dapper.Internal;
 
 namespace EricksonLopez.Transaction.Dapper;
 
@@ -24,8 +25,8 @@ public static class TransactionDapperExtensions
     /// <param name="commandTimeout">The per-command timeout in seconds, or <see langword="null"/> to use the default.</param>
     /// <param name="cancellationToken">A token that can be used to cancel the asynchronous operation.</param>
     /// <returns>A configured <see cref="CommandDefinition"/> bound to the active transaction.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="context"/> is <see langword="null"/></exception>
-    /// <exception cref="ArgumentException"><paramref name="commandText"/> is <see langword="null"/> or whitespace</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="context"/> or <paramref name="commandText"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="commandText"/> is empty or consists only of white-space characters.</exception>
     public static CommandDefinition AsCommand(
         this ITransactionContext context,
         string commandText,
@@ -38,9 +39,19 @@ public static class TransactionDapperExtensions
         ArgumentNullException.ThrowIfNull(context);
         ArgumentException.ThrowIfNullOrWhiteSpace(commandText);
 
-        CancellationToken combinedToken = (!cancellationToken.CanBeCanceled || cancellationToken == context.CancellationToken)
-            ? context.CancellationToken
-            : cancellationToken;
+        var (combinedToken, linkedCts) = ResolveToken(context, cancellationToken);
+        if (linkedCts is not null)
+        {
+            try
+            {
+                context.Enlist(new DisposableTokenEnlistment(linkedCts));
+            }
+            catch
+            {
+                linkedCts.Dispose();
+                throw;
+            }
+        }
 
         return new CommandDefinition(
             commandText: commandText,
@@ -70,6 +81,11 @@ public static class TransactionDapperExtensions
         return (linkedCts.Token, linkedCts);
     }
 
+    private static ValueTask EnsureMaterializedIfDeferredAsync(ITransactionContext context, CancellationToken token) =>
+        context is IDeferredTransactionContext { IsMaterialized: false } deferred
+            ? deferred.EnsureMaterializedAsync(token)
+            : ValueTask.CompletedTask;
+
     /// <summary>
     /// Executes a SQL statement within the active transaction context.
     /// </summary>
@@ -80,7 +96,8 @@ public static class TransactionDapperExtensions
     /// <param name="commandType">The command type interpretation, or <see langword="null"/> for default.</param>
     /// <param name="cancellationToken">A token that can be used to cancel the asynchronous operation.</param>
     /// <returns>A task representing the asynchronous operation. The task result contains the number of rows affected.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="context"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="context"/> or <paramref name="sql"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="sql"/> is empty or consists only of white-space characters.</exception>
     public static async Task<int> ExecuteAsync(
         this ITransactionContext context,
         string sql,
@@ -90,9 +107,11 @@ public static class TransactionDapperExtensions
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(context);
+        ArgumentException.ThrowIfNullOrWhiteSpace(sql);
         var (token, linkedCts) = ResolveToken(context, cancellationToken);
         try
         {
+            await EnsureMaterializedIfDeferredAsync(context, token).ConfigureAwait(false);
             CommandDefinition command = new(
                 commandText: sql,
                 parameters: param,
@@ -121,7 +140,8 @@ public static class TransactionDapperExtensions
     /// <param name="commandType">The command type interpretation, or <see langword="null"/> for default.</param>
     /// <param name="cancellationToken">A token that can be used to cancel the asynchronous operation.</param>
     /// <returns>A task representing the asynchronous operation. The task result contains an enumerable sequence of mapped entities.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="context"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="context"/> or <paramref name="sql"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="sql"/> is empty or consists only of white-space characters.</exception>
     public static async Task<IEnumerable<T>> QueryAsync<T>(
         this ITransactionContext context,
         string sql,
@@ -131,9 +151,11 @@ public static class TransactionDapperExtensions
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(context);
+        ArgumentException.ThrowIfNullOrWhiteSpace(sql);
         var (token, linkedCts) = ResolveToken(context, cancellationToken);
         try
         {
+            await EnsureMaterializedIfDeferredAsync(context, token).ConfigureAwait(false);
             CommandDefinition command = new(
                 commandText: sql,
                 parameters: param,
@@ -162,7 +184,8 @@ public static class TransactionDapperExtensions
     /// <param name="commandType">The command type interpretation, or <see langword="null"/> for default.</param>
     /// <param name="cancellationToken">A token that can be used to cancel the asynchronous operation.</param>
     /// <returns>A task representing the asynchronous operation. The task result contains the single matching element, or the default value if none was found.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="context"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="context"/> or <paramref name="sql"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="sql"/> is empty or consists only of white-space characters.</exception>
     public static async Task<T?> QuerySingleOrDefaultAsync<T>(
         this ITransactionContext context,
         string sql,
@@ -172,9 +195,11 @@ public static class TransactionDapperExtensions
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(context);
+        ArgumentException.ThrowIfNullOrWhiteSpace(sql);
         var (token, linkedCts) = ResolveToken(context, cancellationToken);
         try
         {
+            await EnsureMaterializedIfDeferredAsync(context, token).ConfigureAwait(false);
             CommandDefinition command = new(
                 commandText: sql,
                 parameters: param,
@@ -203,7 +228,8 @@ public static class TransactionDapperExtensions
     /// <param name="commandType">The command type interpretation, or <see langword="null"/> for default.</param>
     /// <param name="cancellationToken">A token that can be used to cancel the asynchronous operation.</param>
     /// <returns>A task representing the asynchronous operation. The task result contains the first matching element, or the default value if none was found.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="context"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="context"/> or <paramref name="sql"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="sql"/> is empty or consists only of white-space characters.</exception>
     public static async Task<T?> QueryFirstOrDefaultAsync<T>(
         this ITransactionContext context,
         string sql,
@@ -213,9 +239,11 @@ public static class TransactionDapperExtensions
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(context);
+        ArgumentException.ThrowIfNullOrWhiteSpace(sql);
         var (token, linkedCts) = ResolveToken(context, cancellationToken);
         try
         {
+            await EnsureMaterializedIfDeferredAsync(context, token).ConfigureAwait(false);
             CommandDefinition command = new(
                 commandText: sql,
                 parameters: param,
@@ -244,7 +272,8 @@ public static class TransactionDapperExtensions
     /// <param name="commandType">The command type interpretation, or <see langword="null"/> for default.</param>
     /// <param name="cancellationToken">A token that can be used to cancel the asynchronous operation.</param>
     /// <returns>A task representing the asynchronous operation. The task result contains the scalar value, or the default value if the result set is empty.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="context"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="context"/> or <paramref name="sql"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="sql"/> is empty or consists only of white-space characters.</exception>
     public static async Task<T?> ExecuteScalarAsync<T>(
         this ITransactionContext context,
         string sql,
@@ -254,9 +283,11 @@ public static class TransactionDapperExtensions
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(context);
+        ArgumentException.ThrowIfNullOrWhiteSpace(sql);
         var (token, linkedCts) = ResolveToken(context, cancellationToken);
         try
         {
+            await EnsureMaterializedIfDeferredAsync(context, token).ConfigureAwait(false);
             CommandDefinition command = new(
                 commandText: sql,
                 parameters: param,
@@ -284,8 +315,9 @@ public static class TransactionDapperExtensions
     /// <param name="commandType">The command type interpretation, or <see langword="null"/> for default.</param>
     /// <param name="cancellationToken">A token that can be used to cancel the asynchronous operation.</param>
     /// <returns>A task representing the asynchronous operation. The task result contains a <see cref="SqlMapper.GridReader"/> for reading multiple results.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="context"/> is <see langword="null"/></exception>
-    public static Task<SqlMapper.GridReader> QueryMultipleAsync(
+    /// <exception cref="ArgumentNullException"><paramref name="context"/> or <paramref name="sql"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="sql"/> is empty or consists only of white-space characters.</exception>
+    public static async Task<SqlMapper.GridReader> QueryMultipleAsync(
         this ITransactionContext context,
         string sql,
         object? param = null,
@@ -293,8 +325,34 @@ public static class TransactionDapperExtensions
         CommandType? commandType = null,
         CancellationToken cancellationToken = default)
     {
-        CommandDefinition command = context.AsCommand(sql, param, commandType, CommandFlags.Buffered, commandTimeout, cancellationToken);
-        return context.Connection.QueryMultipleAsync(command);
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentException.ThrowIfNullOrWhiteSpace(sql);
+        var (token, linkedCts) = ResolveToken(context, cancellationToken);
+        try
+        {
+            await EnsureMaterializedIfDeferredAsync(context, token).ConfigureAwait(false);
+            CommandDefinition command = new(
+                commandText: sql,
+                parameters: param,
+                transaction: context.Transaction,
+                commandTimeout: commandTimeout,
+                commandType: commandType,
+                flags: CommandFlags.Buffered,
+                cancellationToken: token);
+
+            SqlMapper.GridReader grid = await context.Connection.QueryMultipleAsync(command).ConfigureAwait(false);
+            if (linkedCts is not null)
+            {
+                context.Enlist(new DisposableTokenEnlistment(linkedCts));
+            }
+
+            return grid;
+        }
+        catch
+        {
+            linkedCts?.Dispose();
+            throw;
+        }
     }
 
     /// <summary>
@@ -307,7 +365,8 @@ public static class TransactionDapperExtensions
     /// <param name="commandType">The command type interpretation, or <see langword="null"/> for default.</param>
     /// <param name="cancellationToken">A token that can be used to cancel the asynchronous operation.</param>
     /// <returns>A task representing the asynchronous operation. The task result contains the <see cref="IDataReader"/>.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="context"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="context"/> or <paramref name="sql"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="sql"/> is empty or consists only of white-space characters.</exception>
     public static async Task<IDataReader> ExecuteReaderAsync(
         this ITransactionContext context,
         string sql,
@@ -316,8 +375,29 @@ public static class TransactionDapperExtensions
         CommandType? commandType = null,
         CancellationToken cancellationToken = default)
     {
-        CommandDefinition command = context.AsCommand(sql, param, commandType, CommandFlags.Buffered, commandTimeout, cancellationToken);
-        return await context.Connection.ExecuteReaderAsync(command).ConfigureAwait(false);
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentException.ThrowIfNullOrWhiteSpace(sql);
+        var (token, linkedCts) = ResolveToken(context, cancellationToken);
+        try
+        {
+            await EnsureMaterializedIfDeferredAsync(context, token).ConfigureAwait(false);
+            CommandDefinition command = new(
+                commandText: sql,
+                parameters: param,
+                transaction: context.Transaction,
+                commandTimeout: commandTimeout,
+                commandType: commandType,
+                flags: CommandFlags.Buffered,
+                cancellationToken: token);
+
+            IDataReader reader = await context.Connection.ExecuteReaderAsync(command).ConfigureAwait(false);
+            return linkedCts is not null ? new LinkedTokenDataReader(reader, linkedCts) : reader;
+        }
+        catch
+        {
+            linkedCts?.Dispose();
+            throw;
+        }
     }
 
     /// <summary>
@@ -331,7 +411,8 @@ public static class TransactionDapperExtensions
     /// <param name="commandType">The command type interpretation, or <see langword="null"/> for default.</param>
     /// <param name="cancellationToken">A token that can be used to cancel the asynchronous operation.</param>
     /// <returns>A task representing the asynchronous operation. The task result contains the single matching element.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="context"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="context"/> or <paramref name="sql"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="sql"/> is empty or consists only of white-space characters.</exception>
     public static async Task<T> QuerySingleAsync<T>(
         this ITransactionContext context,
         string sql,
@@ -341,9 +422,11 @@ public static class TransactionDapperExtensions
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(context);
+        ArgumentException.ThrowIfNullOrWhiteSpace(sql);
         var (token, linkedCts) = ResolveToken(context, cancellationToken);
         try
         {
+            await EnsureMaterializedIfDeferredAsync(context, token).ConfigureAwait(false);
             CommandDefinition command = new(
                 commandText: sql,
                 parameters: param,
@@ -372,7 +455,8 @@ public static class TransactionDapperExtensions
     /// <param name="commandType">The command type interpretation, or <see langword="null"/> for default.</param>
     /// <param name="cancellationToken">A token that can be used to cancel the asynchronous operation.</param>
     /// <returns>A task representing the asynchronous operation. The task result contains the first matching element.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="context"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="context"/> or <paramref name="sql"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="sql"/> is empty or consists only of white-space characters.</exception>
     public static async Task<T> QueryFirstAsync<T>(
         this ITransactionContext context,
         string sql,
@@ -382,9 +466,11 @@ public static class TransactionDapperExtensions
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(context);
+        ArgumentException.ThrowIfNullOrWhiteSpace(sql);
         var (token, linkedCts) = ResolveToken(context, cancellationToken);
         try
         {
+            await EnsureMaterializedIfDeferredAsync(context, token).ConfigureAwait(false);
             CommandDefinition command = new(
                 commandText: sql,
                 parameters: param,

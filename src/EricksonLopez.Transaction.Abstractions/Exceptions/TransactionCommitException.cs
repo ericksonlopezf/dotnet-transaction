@@ -8,7 +8,7 @@ namespace EricksonLopez.Transaction.Exceptions;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <strong>Architectural Warning (Commit Ambiguity):</strong>
+/// Architectural Warning (Commit Ambiguity):
 /// An exception during commit does not guarantee that the transaction was rolled back.
 /// In scenarios involving network drops, TCP connection timeouts, or database server restarts,
 /// the database storage engine may have committed the transaction to disk before the acknowledgment

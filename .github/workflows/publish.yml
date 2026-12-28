@@ -1,34 +1,23 @@
+# Copyright © Erickson Lopez. MIT License.
 name: Publish NuGet
-
-# ─── Triggers ─────────────────────────────────────────────────────────────────
-# 1. Automatic: Triggered by Release Please when a release PR is merged.
-#    The workflow_dispatch input 'version' will be set to the new SemVer.
-# 2. Manual: Also triggered by pushing a 'v*.*.*' tag manually (legacy support).
-# 3. Manual dispatch: Via GitHub UI for debugging.
-#
-# Automatic versioning flow:
-#   Commit with Conventional prefix (e.g. 'feat:') →
-#   release-please.yml creates/updates Release PR →
-#   Maintainer merges Release PR →
-#   release-please creates GitHub Release + tag vX.Y.Z →
-#   release-please triggers this workflow via workflow_dispatch →
-#   Verify Mutation Gate (run Stryker if needed) → Pack → Sign → Attest → Publish to NuGet.org
-# ─────────────────────────────────────────────────────────────────────────────────
 
 on:
   push:
     tags:
-      - "v*.*.*"           # Legacy: manual tag push still works
+      - "v*.*.*"
   workflow_dispatch:
     inputs:
       version:
-        description: "Version to publish (e.g. 1.2.3 — without 'v' prefix)"
+        description: "Version to publish (e.g. 3.0.0 — without 'v' prefix)"
         required: false
         type: string
 
 env:
   DOTNET_NOLOGO: true
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+
+permissions:
+  contents: read
 
 jobs:
   # ─── Job 1: Verify Stryker Mutation Quality Gate on main ────────────────────
@@ -64,16 +53,19 @@ jobs:
     needs: mutation-gate-check
     if: needs.mutation-gate-check.outputs.needs_stryker == 'true'
     permissions:
-      contents: write
+      contents: read
       statuses: write
       actions: read
     uses: ./.github/workflows/mutation-testing.yml
     with:
       mutation-level: "Standard"
+      run-all: true
+    secrets: inherit
 
-  # ─── Job 3: Publish to NuGet (Strict Quality Gate Required) ────────────────
+  # ─── Job 3: Publish to NuGet (Protected Environment nuget-release) ─────────
   publish:
     name: Pack & Publish
+    environment: nuget-release
     needs: [mutation-gate-check, stryker-gate]
     if: |
       always() &&
@@ -84,9 +76,9 @@ jobs:
       )
     runs-on: ubuntu-latest
     permissions:
-      id-token: write        # Required for Sigstore OIDC attestation
-      contents: write        # Required for GitHub Release creation
-      attestations: write    # Required for actions/attest-build-provenance
+      id-token: write
+      contents: write
+      attestations: write
       statuses: read
       actions: read
 
@@ -96,8 +88,6 @@ jobs:
         with:
           fetch-depth: 0
 
-      # ─── Resolve version ──────────────────────────────────────────────────────
-      # Priority: workflow_dispatch input → git tag → fallback to Directory.Build.props
       - name: Resolve version
         id: version
         env:
@@ -111,32 +101,41 @@ jobs:
             echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
             echo "Resolved version from git tag: $VERSION"
           else
-            VERSION=$(grep -oP '(?<=<VersionPrefix>)[^<]+' Directory.Build.props || echo "1.0.0")
+            VERSION=$(grep -oP '(?<=<VersionPrefix>)[^<]+' Directory.Build.props || echo "3.0.0")
             echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
             echo "Resolved version from Directory.Build.props: $VERSION"
           fi
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: "10.0.x"
+          dotnet-version: |
+            10.0.x
 
-      # ─── Strong Name key ──────────────────────────────────────────────────────
-      - name: Restore Strong Name key
+      - name: Run Governance Compliance Gate
+        shell: pwsh
+        run: ./scripts/verify-compliance.ps1
+
+      - name: Restore or verify Strong Name key (Standard 2A)
         env:
           SNK_KEY: ${{ secrets.SNK_KEY }}
         run: |
           if [ -n "$SNK_KEY" ]; then
-            echo "$SNK_KEY" | tr -d '\n\r ' | base64 --decode > EricksonLopez.snk
+            printf '%s' "$SNK_KEY" | tr -d '\n\r ' | base64 --decode > EricksonLopez.snk
+          elif [ ! -f "EricksonLopez.snk" ]; then
+            echo "::error::Missing EricksonLopez.snk in repository root and SNK_KEY secret not provided."
+            exit 1
           fi
+          echo "PublicSign=false" >> "$GITHUB_ENV"
 
       - name: Restore
         run: dotnet restore EricksonLopez.Transaction.slnx
 
       - name: Build (Release)
-        run: dotnet build EricksonLopez.Transaction.slnx --no-restore --configuration Release
+        env:
+          VERSION: ${{ steps.version.outputs.VERSION }}
+        run: dotnet build EricksonLopez.Transaction.slnx --no-restore --configuration Release -p:VersionPrefix="$VERSION"
 
-      # ─── Full test suite before publish ──────────────────────────────────────
       - name: Run tests before publish
         run: |
           dotnet test EricksonLopez.Transaction.slnx \
@@ -156,18 +155,22 @@ jobs:
           flags: publish-gate
           name: codecov-publish
 
-      # ─── Pack all packages ────────────────────────────────────────────────────
       - name: Pack All Packages
+        env:
+          RESOLVED_VERSION: ${{ steps.version.outputs.VERSION }}
         run: |
-          VERSION="${{ steps.version.outputs.VERSION }}"
-          PACK_ARGS="--no-build --configuration Release --output ./nupkgs -p:VersionPrefix=$VERSION -p:TreatWarningsAsErrors=true"
+          PACK_ARGS="--no-build --configuration Release --output ./nupkgs -p:VersionPrefix=$RESOLVED_VERSION -p:TreatWarningsAsErrors=true"
           dotnet pack src/EricksonLopez.Transaction.Abstractions/EricksonLopez.Transaction.Abstractions.csproj $PACK_ARGS
           dotnet pack src/EricksonLopez.Transaction/EricksonLopez.Transaction.csproj $PACK_ARGS
+          dotnet pack src/EricksonLopez.Transaction.Analyzers/EricksonLopez.Transaction.Analyzers.csproj $PACK_ARGS
           dotnet pack src/EricksonLopez.Transaction.Dapper/EricksonLopez.Transaction.Dapper.csproj $PACK_ARGS
+          dotnet pack src/EricksonLopez.Transaction.EntityFrameworkCore/EricksonLopez.Transaction.EntityFrameworkCore.csproj $PACK_ARGS
           dotnet pack src/EricksonLopez.Transaction.MariaDb/EricksonLopez.Transaction.MariaDb.csproj $PACK_ARGS
+          dotnet pack src/EricksonLopez.Transaction.Mediator/EricksonLopez.Transaction.Mediator.csproj $PACK_ARGS
           dotnet pack src/EricksonLopez.Transaction.MySql/EricksonLopez.Transaction.MySql.csproj $PACK_ARGS
           dotnet pack src/EricksonLopez.Transaction.Oracle/EricksonLopez.Transaction.Oracle.csproj $PACK_ARGS
           dotnet pack src/EricksonLopez.Transaction.PostgreSql/EricksonLopez.Transaction.PostgreSql.csproj $PACK_ARGS
+          dotnet pack src/EricksonLopez.Transaction.Resilience/EricksonLopez.Transaction.Resilience.csproj $PACK_ARGS
           dotnet pack src/EricksonLopez.Transaction.Result/EricksonLopez.Transaction.Result.csproj $PACK_ARGS
           dotnet pack src/EricksonLopez.Transaction.Sqlite/EricksonLopez.Transaction.Sqlite.csproj $PACK_ARGS
           dotnet pack src/EricksonLopez.Transaction.SqlServer/EricksonLopez.Transaction.SqlServer.csproj $PACK_ARGS
@@ -175,13 +178,23 @@ jobs:
           echo "Packed packages:"
           ls -la ./nupkgs/
 
-      # ─── Sigstore Provenance Attestation ─────────────────────────────────────
+      - name: Shred temporary Strong Name key override from runner disk
+        if: always()
+        env:
+          SNK_KEY: ${{ secrets.SNK_KEY }}
+        run: |
+          if [ -n "$SNK_KEY" ]; then
+            shred -u -z EricksonLopez.snk 2>/dev/null || rm -f EricksonLopez.snk
+            git checkout -- EricksonLopez.snk 2>/dev/null || true
+          fi
+
       - name: Generate Sigstore Provenance Attestation
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: './nupkgs/*.nupkg'
+          subject-path: |
+            ./nupkgs/*.nupkg
+            ./nupkgs/*.snupkg
 
-      # ─── NuGet.org publish via OIDC ──────────────────────────────────────────
       - name: NuGet login (OIDC)
         uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         id: login
@@ -189,16 +202,17 @@ jobs:
           user: ericksonlopezf
 
       - name: Push to NuGet.org
+        env:
+          NUGET_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
         run: >
-          dotnet nuget push ./nupkgs/*.nupkg
-          --api-key ${{ steps.login.outputs.NUGET_API_KEY }}
+          dotnet nuget push "./nupkgs/*.nupkg"
+          --api-key "$NUGET_KEY"
           --source https://api.nuget.org/v3/index.json
           --skip-duplicate
 
-      # ─── GitHub Release ───────────────────────────────────────────────────────
       - name: Create GitHub Release (tag-triggered only)
         if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           tag_name: v${{ steps.version.outputs.VERSION }}
           name: Release ${{ steps.version.outputs.VERSION }}
@@ -210,11 +224,15 @@ jobs:
             |---------|---------|
             | `EricksonLopez.Transaction.Abstractions` | `${{ steps.version.outputs.VERSION }}` |
             | `EricksonLopez.Transaction` | `${{ steps.version.outputs.VERSION }}` |
+            | `EricksonLopez.Transaction.Analyzers` | `${{ steps.version.outputs.VERSION }}` |
             | `EricksonLopez.Transaction.Dapper` | `${{ steps.version.outputs.VERSION }}` |
+            | `EricksonLopez.Transaction.EntityFrameworkCore` | `${{ steps.version.outputs.VERSION }}` |
             | `EricksonLopez.Transaction.MariaDb` | `${{ steps.version.outputs.VERSION }}` |
+            | `EricksonLopez.Transaction.Mediator` | `${{ steps.version.outputs.VERSION }}` |
             | `EricksonLopez.Transaction.MySql` | `${{ steps.version.outputs.VERSION }}` |
             | `EricksonLopez.Transaction.Oracle` | `${{ steps.version.outputs.VERSION }}` |
             | `EricksonLopez.Transaction.PostgreSql` | `${{ steps.version.outputs.VERSION }}` |
+            | `EricksonLopez.Transaction.Resilience` | `${{ steps.version.outputs.VERSION }}` |
             | `EricksonLopez.Transaction.Result` | `${{ steps.version.outputs.VERSION }}` |
             | `EricksonLopez.Transaction.Sqlite` | `${{ steps.version.outputs.VERSION }}` |
             | `EricksonLopez.Transaction.SqlServer` | `${{ steps.version.outputs.VERSION }}` |
@@ -223,5 +241,8 @@ jobs:
             ---
 
             For detailed changes, see [CHANGELOG.md](https://github.com/ericksonlopezf/dotnet-transaction/blob/${{ github.ref_name }}/CHANGELOG.md).
-          files: ./nupkgs/*.nupkg
+          files: |
+            ./nupkgs/*.nupkg
+            ./nupkgs/*.snupkg
           draft: false
+          prerelease: ${{ contains(steps.version.outputs.VERSION, '-') }}

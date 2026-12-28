@@ -9,13 +9,13 @@ namespace EricksonLopez.Transaction.Mediator;
 /// </summary>
 /// <remarks>
 /// <para>
-/// This attribute is a <strong>metadata marker</strong>. It communicates intent to developers and tooling,
-/// but it does <strong>not</strong> have a runtime effect on the transaction pipeline by itself.
+/// This attribute is a metadata marker. It communicates intent to developers and tooling,
+/// but it does not have a runtime effect on the transaction pipeline by itself.
 /// <see cref="TransactionPipelineBehavior{TRequest, TResponse}"/> does not read or process this attribute
 /// during execution.
 /// </para>
 /// <para>
-/// To configure transaction options that are <strong>functionally applied</strong> by the pipeline at runtime,
+/// To configure transaction options that are functionally applied by the pipeline at runtime,
 /// implement <see cref="ITransactionalCommandOptions"/> on the command class. This interface-based approach
 /// is also fully compatible with Native AOT and trimming since it requires no reflection.
 /// </para>
@@ -30,11 +30,13 @@ public sealed class TransactionalAttribute : Attribute
     /// <summary>
     /// Gets or sets the transaction isolation level.
     /// </summary>
+    /// <value>A <see cref="TransactionIsolationLevel"/> value. The default value is <see cref="TransactionIsolationLevel.ReadCommitted"/>.</value>
     public TransactionIsolationLevel IsolationLevel { get; set; } = TransactionIsolationLevel.ReadCommitted;
 
     /// <summary>
     /// Gets or sets the transaction timeout in seconds, where zero indicates the system default timeout.
     /// </summary>
+    /// <value>A non-negative integer timeout duration in seconds, or <c>0</c> to use the default timeout. The default value is <c>0</c>.</value>
     public int TimeoutSeconds { get; set; }
 
     /// <summary>

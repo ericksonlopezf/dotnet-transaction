@@ -59,6 +59,35 @@ public sealed record TransactionOptions
     public bool SanitizeTelemetryMetadata { get; init; }
 
     /// <summary>
+    /// Gets a value indicating whether the transaction manager owns the underlying <see cref="System.Data.Common.DbConnection"/>
+    /// and should dispose it when the transaction ends. Defaults to <see langword="true"/>.
+    /// </summary>
+    /// <remarks>
+    /// Set this property to <see langword="false"/> when passing an externally managed, consumer-owned connection
+    /// through <see cref="IDbConnectionFactory"/> whose lifecycle must outlive the individual transaction scope.
+    /// </remarks>
+    public bool OwnsConnection { get; init; } = true;
+
+    /// <summary>
+    /// Gets a value indicating whether physical database connection checkout and <c>BEGIN TRANSACTION</c>
+    /// acquisition are deferred until the first database command, savepoint, or explicit materialization call executes.
+    /// Defaults to <see langword="false"/>.
+    /// </summary>
+    /// <remarks>
+    /// Enable this option for workflows that perform slow external HTTP calls (such as breach-password or anti-bot checks)
+    /// or CPU-intensive cryptographic hashing (such as Argon2id) prior to executing database operations, preventing idle-in-transaction
+    /// connection pool starvation.
+    /// </remarks>
+    public bool DeferAcquisition { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether pipeline coordinators should commit the transaction even when the command
+    /// returns a functional failure outcome (provided the transaction was not explicitly marked rollback-only
+    /// and did not throw an unhandled exception). Defaults to <see langword="false"/>.
+    /// </summary>
+    public bool CommitOnFailure { get; init; }
+
+    /// <summary>
     /// Gets a new <see cref="TransactionOptions"/> instance configured with <see cref="TransactionIsolationLevel.Serializable"/>.
     /// </summary>
     /// <remarks>
@@ -75,6 +104,22 @@ public sealed record TransactionOptions
     /// To avoid repeated allocations in hot paths, capture the value in a local variable or a static field.
     /// </remarks>
     public static TransactionOptions ReadOnlyMode => new() { ReadOnly = true };
+
+    /// <summary>
+    /// Gets a new <see cref="TransactionOptions"/> instance configured for deferred physical connection and transaction acquisition.
+    /// </summary>
+    public static TransactionOptions Deferred => new() { DeferAcquisition = true };
+
+    /// <summary>
+    /// Gets a new <see cref="TransactionOptions"/> instance configured to open an independent autonomous connection and transaction
+    /// (<see cref="NestedTransactionBehavior.RequireNew"/>).
+    /// </summary>
+    public static TransactionOptions Autonomous => new()
+    {
+        NestedBehavior = NestedTransactionBehavior.RequireNew,
+        OwnsConnection = true,
+        DeferAcquisition = false
+    };
 
     /// <summary>
     /// Creates a new <see cref="TransactionOptions"/> instance with the specified timeout.

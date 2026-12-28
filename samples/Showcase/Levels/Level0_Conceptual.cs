@@ -5,10 +5,6 @@ using System.Threading.Tasks;
 
 namespace EricksonLopez.Transaction.Showcase.Levels;
 
-/// <summary>
-/// Level 00: Conceptual &amp; Architectural Foundations.
-/// Explains why the library exists, problems with traditional approaches, and core design invariants.
-/// </summary>
 public sealed class Level0_Conceptual : ILevel
 {
     public int LevelNumber => 0;

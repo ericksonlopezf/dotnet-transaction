@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 namespace EricksonLopez.Transaction;
 
 /// <summary>
-/// Provides access to the active database connection, transaction primitive, state, and savepoints during transactional execution.
+/// Defines access to the active database connection, transaction primitive, state, and savepoints during transactional execution.
 /// </summary>
 /// <remarks>
 /// Repositories and persistence adapters receive this context to execute atomic SQL operations
@@ -25,8 +25,8 @@ public interface ITransactionContext : IAsyncDisposable
     /// Gets the underlying active database connection associated with this transaction.
     /// </summary>
     /// <remarks>
-    /// Do not manually invoke <c>Dispose()</c>, <see cref="System.Data.Common.DbConnection.Close()"/>, 
-    /// or <see cref="System.Data.Common.DbConnection.BeginTransaction()"/> on this instance. 
+    /// Do not manually invoke <c>Dispose()</c>, <see cref="System.Data.Common.DbConnection.Close()"/>,
+    /// or <see cref="System.Data.Common.DbConnection.BeginTransaction()"/> on this instance.
     /// Mutating the connection state manually circumvents the state machine and corrupts the transaction boundary.
     /// </remarks>
     DbConnection Connection { get; }

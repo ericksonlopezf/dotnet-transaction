@@ -2,7 +2,7 @@
 
 > **Author:** Erickson Lopez ([ericksonlopezf@gmail.com](mailto:ericksonlopezf@gmail.com))  
 > **Repository:** [github.com/ericksonlopezf/dotnet-transaction](https://github.com/ericksonlopezf/dotnet-transaction)  
-> **Target Framework:** .NET 8.0 | .NET 9.0 | .NET 10.0 | C# 14 | Native AOT Ready  
+> **Target Framework:** .NET 10.0 LTS (`net10.0`) | C# 14 | Native AOT Ready  
 
 ---
 
@@ -18,6 +18,7 @@
 8. [Recipe 08: Outer Transient Error Resilience with Polly & Error Classifiers](#recipe-08-outer-transient-error-resilience-with-polly--error-classifiers)
 9. [Recipe 09: Mock-Free In-Memory Unit Testing with FakeTransactionManager](#recipe-09-mock-free-in-memory-unit-testing-with-faketransactionmanager)
 10. [Recipe 10: Pluggable Custom Database Dialect Engine](#recipe-10-pluggable-custom-database-dialect-engine)
+11. [Recipe 11: Deferred Acquisition, Session RLS Interceptors & Autonomous Transactions](#recipe-11-deferred-acquisition-session-rls-interceptors--autonomous-transactions)
 
 ---
 
@@ -386,6 +387,8 @@ Implement `ITransactionEnlistment`. Attach the enlistment to `context.Enlist(...
 using System;
 using System.Collections.Generic;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using System.Threading;
 using System.Threading.Tasks;
 using EricksonLopez.Transaction;
@@ -394,17 +397,21 @@ using EricksonLopez.Transaction.Dapper;
 namespace MyApp.Infrastructure.Outbox;
 
 public sealed record OutboxMessage(string Id, string EventType, string Payload, DateTime OccurredAt);
+public sealed record OrderSubmittedEvent(string OrderId, decimal Total);
+
+[JsonSerializable(typeof(OrderSubmittedEvent))]
+public sealed partial class OutboxJsonContext : JsonSerializerContext;
 
 public sealed class TransactionalOutboxEnlistment : ITransactionEnlistment
 {
     private readonly List<OutboxMessage> _pendingMessages = [];
 
-    public void AddEvent<T>(T domainEvent) where T : class
+    public void AddEvent<T>(T domainEvent, JsonTypeInfo<T> typeInfo) where T : class
     {
         _pendingMessages.Add(new OutboxMessage(
             Guid.NewGuid().ToString("N"),
             typeof(T).Name,
-            JsonSerializer.Serialize(domainEvent),
+            JsonSerializer.Serialize(domainEvent, typeInfo),
             DateTime.UtcNow));
     }
 
@@ -534,7 +541,7 @@ public sealed class AppDbContext : DbContext
 ## Recipe 07: AOT-Compatible Mediator Transaction Pipeline Behavior
 
 ### Problem
-Mediator command handlers should not manually manage transaction boundaries. However, using reflection-heavy attributes (like `[Transactional]`) breaks Native AOT compilation and causes runtime trimming exceptions in .NET 8, 9, and 10.
+Mediator command handlers should not manually manage transaction boundaries. However, using reflection-heavy attributes (like `[Transactional]`) breaks Native AOT compilation and causes runtime trimming exceptions in .NET 10.
 
 ### Solution
 Implement `ITransactionalCommand` (marker interface) and optionally `ITransactionalCommandOptions` on your command contract. Register `AddTransactionPipelineBehavior()` in DI. The pipeline behavior automatically orchestrates transactions in Native AOT without reflection.
@@ -553,9 +560,9 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace MyApp.Application.MediatorRecipes;
 
-// 1. Command definition implementing ITransactionalCommand & ITransactionalCommandOptions
+// 1. Command definition implementing ICommand<Result<TResponse>>, ITransactionalCommand & ITransactionalCommandOptions
 public sealed record RegisterUserCommand(string UserId, string Email) 
-    : ITransactionalCommand, ITransactionalCommandOptions
+    : ICommand<Result<string>>, ITransactionalCommand, ITransactionalCommandOptions
 {
     // Strongly-typed options without reflection (Trimming-safe)
     public TransactionOptions TransactionOptions => new()
@@ -576,7 +583,7 @@ public sealed class RegisterUserHandler : ICommandHandler<RegisterUserCommand, R
         _transactionManager = transactionManager;
     }
 
-    public async ValueTask<Result<string>> HandleAsync(RegisterUserCommand command, CancellationToken cancellationToken)
+    public async ValueTask<Result<string>> Handle(RegisterUserCommand command, CancellationToken cancellationToken)
     {
         // Access ambient context injected by TransactionPipelineBehavior
         ITransactionContext? context = _transactionManager.CurrentContext;
@@ -854,3 +861,81 @@ public sealed class CustomCockroachDbDialect : IDatabaseDialect
 
 ### Common Pitfalls
 - ❌ Hardcoding savepoint names into SQL commands. Always use the `savepointName` parameter provided by the coordinator.
+
+---
+
+## Recipe 11: Deferred Acquisition, Session RLS Interceptors & Autonomous Transactions
+
+### Problem
+Authentication and multi-tenant workflows often run slow pre-database checks (such as Argon2id verification or external anti-bot API calls) before touching PostgreSQL, while still requiring tenant Row-Level Security (`set_config(..., true)`) on physical transaction open and durable audit logging even when an enclosing transaction rolls back.
+
+### Solution
+Combine `TransactionOptions.Deferred` (`DeferAcquisition = true`), `ITransactionLifecycleInterceptor`, `IDeferredTransactionUnitOfWork`, and `IAutonomousTransactionRunner`. Connection checkout waits until the first SQL statement or `EnsureTransactionAsync`, the interceptor sets tenant session context deterministically upon materialization, and `IAutonomousTransactionRunner` commits security lockouts independently.
+
+### Complete Code
+```csharp
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using EricksonLopez.Transaction;
+using EricksonLopez.Transaction.Dapper;
+
+namespace MyApp.Application.Security;
+
+public sealed class TenantRlsLifecycleInterceptor(Func<string> tenantAccessor) : ITransactionLifecycleInterceptor
+{
+    public Task OnTransactionOpenedAsync(ITransactionContext context, CancellationToken cancellationToken = default)
+    {
+        string tenantId = tenantAccessor();
+        return context.ExecuteAsync(
+            "SELECT set_config('app.current_tenant_id', @tenantId, true);",
+            new { tenantId },
+            cancellationToken: cancellationToken);
+    }
+}
+
+public sealed class SecureLoginUseCase(
+    ITransactionManager transactionManager,
+    IAutonomousTransactionRunner autonomousRunner)
+{
+    public async Task<bool> AuthenticateAsync(string userId, bool passwordValid, CancellationToken cancellationToken)
+    {
+        return await transactionManager.ExecuteAsync(async context =>
+        {
+            if (!passwordValid)
+            {
+                // Persist failed attempt autonomously even though outer flow rejects login
+                await autonomousRunner.ExecuteAsync(
+                    async (auditCtx, ct) => await auditCtx.ExecuteAsync(
+                        "INSERT INTO security_audit (user_id, outcome) VALUES (@userId, 'FAILED_LOGIN');",
+                        new { userId },
+                        cancellationToken: ct),
+                    TransactionOptions.Autonomous,
+                    cancellationToken);
+
+                return false;
+            }
+
+            // First SQL materializes the deferred connection and triggers TenantRlsLifecycleInterceptor
+            await context.ExecuteAsync(
+                "UPDATE users SET last_login_utc = CURRENT_TIMESTAMP WHERE id = @userId;",
+                new { userId },
+                cancellationToken: context.CancellationToken);
+
+            return true;
+        }, TransactionOptions.Deferred, cancellationToken);
+    }
+}
+```
+
+### Explanation
+- `TransactionOptions.Deferred` creates a `DeferredTransactionContext` without checking out a pooled connection.
+- On invalid credentials, zero outer connections are acquired while `IAutonomousTransactionRunner` executes an independent `RequireNew` connection for durable lockout auditing.
+- On valid credentials, the first Dapper call triggers `EnsureMaterializedAsync`, which opens the connection, starts the transaction, and runs `ITransactionLifecycleInterceptor.OnTransactionOpenedAsync` once before SQL execution.
+
+### Best Practices
+- Register `ITransactionLifecycleInterceptor` as scoped when reading request-scoped tenant/user context.
+- Size the database pool (`MaxPoolSize`) with headroom when nesting `IAutonomousTransactionRunner` inside materialized outer transactions, and always set explicit timeouts.
+
+### Common Pitfalls
+- ❌ Accessing `context.Connection` while deferred (`DeferAcquisition = true`) if an inspection-only check is intended — use `IDeferredTransactionContext.ActiveConnection` (`null` until materialized) instead.

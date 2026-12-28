@@ -2,6 +2,9 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using Dapper;
+using EricksonLopez.Transaction.Dapper;
+using EricksonLopez.Transaction.EntityFrameworkCore;
 using EricksonLopez.Transaction.MariaDb;
 using EricksonLopez.Transaction.Mediator;
 using EricksonLopez.Transaction.MySql;
@@ -10,20 +13,17 @@ using EricksonLopez.Transaction.PostgreSql;
 using EricksonLopez.Transaction.Resilience;
 using EricksonLopez.Transaction.Sqlite;
 using EricksonLopez.Transaction.SqlServer;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace EricksonLopez.Transaction.Showcase.Levels;
 
-/// <summary>
-/// Level 09: Multi-DB Dialect Providers, Connection Factories &amp; Mediator Attributes.
-/// Demonstrates provider registration and connection factory instantiations across the 6 supported relational engines,
-/// TransactionalAttribute (reflection-based), and ITransactionalCommandOptions (AOT-safe).
-/// </summary>
 public sealed class Level9_Extensions : ILevel
 {
     public int LevelNumber => 9;
     public string Name => "Multi-DB Dialect Providers, Factories & Mediator Attributes";
-    public string Description => "Demonstrates DI registration and factory architecture across PostgreSQL, SQL Server, MySQL, MariaDB, Oracle, and SQLite. Covers TransactionalAttribute (reflection-based mediator config) and ITransactionalCommandOptions (AOT-safe alternative).";
+    public string Description => "Demonstrates DI registration and factory architecture across PostgreSQL, SQL Server, MySQL, MariaDB, Oracle, and SQLite. Covers TransactionalAttribute (metadata marker per ADR-032) and ITransactionalCommandOptions (runtime AOT-safe configuration).";
     public string Category => "Dialects";
 
     public async Task RunAsync(IServiceProvider serviceProvider, CancellationToken cancellationToken = default)
@@ -95,29 +95,43 @@ connection factories, DI registration extensions, and optimized error classifier
         Polly.Policy.Handle<Exception>().HandleAmbiguousCommit();
         Console.WriteLine("  ✔ Resilience: HandleAmbiguousCommit policy builders configured.");
 
-        // Transaction Lifecycle: CommitAsync and SetRollbackOnly
+        // Transaction Lifecycle: SetRollbackOnly prevents CommitAsync (matching PhysicalTransaction)
         var fakeTx = new EricksonLopez.Transaction.Testing.FakeTransaction();
         fakeTx.Context.SetRollbackOnly("Showcase test rollback");
-        await fakeTx.CommitAsync(cancellationToken);
-        Console.WriteLine("  ✔ Lifecycle:  SetRollbackOnly and CommitAsync executed on transaction.");
-
-        // EF Core Integration: UseTransactionAsync
-        // UseTransactionAsync(DbContext, ITransactionContext, CancellationToken) binds an active
-        // ITransactionContext to an EF Core DbContext so that EF Core operations participate
-        // in the same physical DbTransaction. In production, the ITransactionContext must
-        // wrap a real physical DbTransaction. FakeTransactionContext provides null here, so
-        // an InvalidOperationException is expected in this Showcase demonstration.
-        using var dbContext = new ShowcaseDbContext(new Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<ShowcaseDbContext>().Options);
         try
         {
-            await EricksonLopez.Transaction.EntityFrameworkCore.DbContextTransactionExtensions.UseTransactionAsync(dbContext, fakeTx.Context, cancellationToken);
+            await fakeTx.CommitAsync(cancellationToken);
         }
-        catch (Exception)
+        catch (EricksonLopez.Transaction.Exceptions.TransactionCommitException)
         {
-            // Expected: FakeTransactionContext.Transaction is null (no physical DbTransaction).
-            // In production, pass a context from a real TransactionManager, which wraps a physical DbTransaction.
+            // Expected: rollback-only prevents CommitAsync and rolls back the transaction
         }
-        Console.WriteLine("  ✔ EF Core:    UseTransactionAsync context binding API verified (FakeContext = expected no-op).");
+        Console.WriteLine($"  ✔ Lifecycle:  SetRollbackOnly prevented CommitAsync (State = {fakeTx.State}).");
+
+        // EF Core Integration: UseTransactionAsync on a real SQLite in-memory boundary
+        using var efMasterConnection = new SqliteConnection("Data Source=efcore_level9;Mode=Memory;Cache=Shared");
+        await efMasterConnection.OpenAsync(cancellationToken);
+        await efMasterConnection.ExecuteAsync("CREATE TABLE IF NOT EXISTS ef_entries (Id TEXT PRIMARY KEY, Label TEXT NOT NULL);");
+
+        var efServices = new ServiceCollection();
+        efServices.AddSqliteTransaction("Data Source=efcore_level9;Mode=Memory;Cache=Shared");
+        using ServiceProvider efProvider = efServices.BuildServiceProvider();
+        ITransactionManager efTxManager = efProvider.GetRequiredService<ITransactionManager>();
+
+        await efTxManager.ExecuteAsync(async context =>
+        {
+            DbContextOptions<ShowcaseDbContext> dbOptions = new DbContextOptionsBuilder<ShowcaseDbContext>()
+                .UseSqlite("Data Source=efcore_level9;Mode=Memory;Cache=Shared")
+                .Options;
+            await using var dbContext = new ShowcaseDbContext(dbOptions);
+            await dbContext.UseTransactionAsync(context, cancellationToken);
+            await context.ExecuteAsync(
+                "INSERT INTO ef_entries (Id, Label) VALUES ('ef-1', 'EF Core + Dapper shared transaction');",
+                cancellationToken: cancellationToken);
+        }, TransactionOptions.Default, cancellationToken);
+
+        int efCount = await efMasterConnection.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM ef_entries;");
+        Console.WriteLine($"  ✔ EF Core:    UseTransactionAsync shared physical DbTransaction verified (rows = {efCount}).");
 
         // Mediator Pipeline Behavior: Handle
         var fakeManager = new EricksonLopez.Transaction.Testing.FakeTransactionManager();
@@ -128,23 +142,14 @@ connection factories, DI registration extensions, and optimized error classifier
             cancellationToken);
         Console.WriteLine($"  ✔ Pipeline:   TransactionPipelineBehavior.Handle executed ({behaviorResult.Value}).");
 
-        // ─── TransactionalAttribute demonstration ───────────────────────────────────
+        // TransactionalAttribute demonstration
 
         Console.WriteLine("""
 
-5. TransactionalAttribute — Mediator Command Configuration
-----------------------------------------------------------
+5. TransactionalAttribute & ITransactionalCommandOptions (ADR-032)
+------------------------------------------------------------------
 [Transactional(IsolationLevel = TransactionIsolationLevel.Serializable, TimeoutSeconds = 30)]
-public sealed record MyCommand : ITransactionalCommand { ... }
-
-Note: TransactionalAttribute is a declarative metadata mechanism for mediator commands.
-It specifies the isolation level and timeout. The TransactionPipelineBehavior reads this
-attribute at runtime to configure TransactionOptions when reflection is available.
-
-For Native AOT scenarios where reflection is restricted, implement ITransactionalCommandOptions
-on your command record instead — it provides the same capability without reflection:
-
-public sealed record MyAotCommand : ITransactionalCommand, ITransactionalCommandOptions
+public sealed record MyCommand : ITransactionalCommand, ITransactionalCommandOptions
 {
     public TransactionOptions TransactionOptions => new()
     {
@@ -152,6 +157,11 @@ public sealed record MyAotCommand : ITransactionalCommand, ITransactionalCommand
         Timeout        = TimeSpan.FromSeconds(30)
     };
 }
+
+Note (ADR-032): TransactionalAttribute is an intentional metadata marker for documentation,
+architecture tests, and static analysis — TransactionPipelineBehavior NEVER reflects over it
+at runtime. ITransactionalCommandOptions is the sole runtime configuration mechanism, ensuring
+100% deterministic, zero-reflection Native AOT execution across all runtimes.
 """);
 
         // Inspect TransactionalAttribute on a decorated command type
@@ -183,32 +193,22 @@ public sealed record MyAotCommand : ITransactionalCommand, ITransactionalCommand
         Console.WriteLine("✔ Level 09 Multi-DB Dialect Providers & Mediator Attributes verified successfully.\n");
         Console.ResetColor();
     }
-}
 
-public sealed class ShowcaseDbContext : Microsoft.EntityFrameworkCore.DbContext
-{
-    public ShowcaseDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<ShowcaseDbContext> options) : base(options) { }
-}
+    private sealed class ShowcaseDbContext : DbContext
+    {
+        public ShowcaseDbContext(DbContextOptions<ShowcaseDbContext> options) : base(options) { }
+    }
 
-/// <summary>
-/// Demonstrates ITransactionalCommand + ITransactionalCommandOptions (AOT-safe, no reflection).
-/// The pipeline behavior reads TransactionOptions directly from this interface at compile time.
-/// </summary>
-public sealed record ShowcaseTransactionalCommand : EricksonLopez.Transaction.Mediator.ITransactionalCommand, EricksonLopez.Transaction.Mediator.ITransactionalCommandOptions
-{
-    public TransactionOptions TransactionOptions => TransactionOptions.Default;
-}
+    private sealed record ShowcaseTransactionalCommand : EricksonLopez.Transaction.Mediator.ITransactionalCommand, EricksonLopez.Transaction.Mediator.ITransactionalCommandOptions
+    {
+        public TransactionOptions TransactionOptions => TransactionOptions.Default;
+    }
 
-/// <summary>
-/// Demonstrates TransactionalAttribute — the reflection-based alternative for non-AOT scenarios.
-/// The pipeline behavior reads IsolationLevel and TimeoutSeconds from this attribute at runtime.
-/// </summary>
-[EricksonLopez.Transaction.Mediator.Transactional(TransactionIsolationLevel.Serializable, TimeoutSeconds = 30)]
-public sealed record ShowcaseDecoratedTransactionalCommand : EricksonLopez.Transaction.Mediator.ITransactionalCommand
-{
-}
+    [EricksonLopez.Transaction.Mediator.Transactional(TransactionIsolationLevel.Serializable, TimeoutSeconds = 30)]
+    private sealed record ShowcaseDecoratedTransactionalCommand : EricksonLopez.Transaction.Mediator.ITransactionalCommand;
 
-public readonly struct ShowcaseNext<T>(T value) : EricksonLopez.Mediator.INext<T>
-{
-    public ValueTask<T> InvokeAsync() => ValueTask.FromResult(value);
+    private readonly struct ShowcaseNext<T>(T value) : EricksonLopez.Mediator.INext<T>
+    {
+        public ValueTask<T> InvokeAsync() => ValueTask.FromResult(value);
+    }
 }

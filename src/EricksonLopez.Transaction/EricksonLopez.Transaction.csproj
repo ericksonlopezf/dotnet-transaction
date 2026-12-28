@@ -2,7 +2,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFrameworks>net8.0;net9.0;net10.0</TargetFrameworks>
+    <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>EricksonLopez.Transaction</RootNamespace>
     <AssemblyName>EricksonLopez.Transaction</AssemblyName>
     <Description>Native AOT-ready enterprise transaction manager, ambient scope coordinator, state machine, and OpenTelemetry instrumentation for modern .NET.</Description>
@@ -34,9 +34,7 @@
     <InternalsVisibleTo Include="EricksonLopez.Transaction.Result.Tests" />
     <InternalsVisibleTo Include="EricksonLopez.Transaction.Testing.Tests" />
     <InternalsVisibleTo Include="EricksonLopez.Transaction.IntegrationTests" />
-    <InternalsVisibleTo Include="EricksonLopez.Transaction.Testing" />
     <InternalsVisibleTo Include="EricksonLopez.Transaction.Benchmarks" />
-    <InternalsVisibleTo Include="EricksonLopez.Transaction.AuditTests" />
   </ItemGroup>
 
 </Project>

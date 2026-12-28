@@ -1,9 +1,9 @@
-# EricksonLopez.Transaction — Interactive Showcase
+# EricksonLopez.Transaction â€” Interactive Showcase
 
 [![.NET](https://img.shields.io/badge/.NET-10.0-purple.svg)](https://dotnet.microsoft.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](../../LICENSE)
-[![Native AOT](https://img.shields.io/badge/Native%20AOT-Compatible-success.svg)](https://learn.microsoft.com/dotnet/core/deploying/native-aot/)
-[![Showcase](https://img.shields.io/badge/Showcase-11%2F11%20Levels%20Passing-brightgreen.svg)](#-level-catalog)
+[![Native AOT Gate](https://img.shields.io/badge/AotSmokeTest-49%20Assertions%20Passing-success.svg)](../../tests/EricksonLopez.Transaction.AotSmokeTest)
+[![Showcase](https://img.shields.io/badge/Showcase-12%2F12%20Levels%20Passing-brightgreen.svg)](#-level-catalog)
 
 Official executable reference implementation, interactive catalog, and architectural guide for **`EricksonLopez.Transaction`**.
 
@@ -11,13 +11,13 @@ Official executable reference implementation, interactive catalog, and architect
 
 ## Overview
 
-The **Showcase** is the **executable documentation** for `EricksonLopez.Transaction`. Every public API across the Core and Infrastructure libraries is demonstrated across **11 progressive educational levels** (Levels 00-10).
+The **Showcase** is the **executable documentation** for `EricksonLopez.Transaction`. Every public API across all 15 Core, Infrastructure, Testing, and Analyzer packages is demonstrated across **12 progressive educational levels** (Levels 00-11).
 
 It guarantees:
 - **Zero API obsolescence**: Showcase only uses APIs that exist in the library.
-- **Complete API surface coverage**: Every public class, interface, method, and enum value is demonstrated.
-- **Runtime correctness**: All 11 levels execute to completion with exit code 0.
-- **AOT-safe patterns**: Examples cover both reflection-based and AOT-safe alternatives.
+- **Complete API surface coverage**: Every public class, interface, method overload, option, and enum value is demonstrated.
+- **Runtime correctness**: All 12 levels execute to completion with exit code 0.
+- **AOT-safe patterns**: Uses `ShowcaseJsonContext` (`JsonSerializerContext`) and reflection-free `ITransactionalCommandOptions`.
 - **Authentic scenarios**: Real-world business patterns (Outbox, Idempotency, Clean Architecture, Sagas).
 
 ---
@@ -58,6 +58,7 @@ dotnet run --project samples/Showcase/EricksonLopez.Transaction.Showcase.csproj
 | **08** | Extensibility, Custom Enlistments & In-Memory Test Doubles | Extensibility |
 | **09** | Multi-DB Dialect Providers, Factories & Mediator Attributes | Dialects |
 | **10** | Enterprise Architecture: Dual-Write Outbox & Idempotency | Architecture |
+| **11** | Comprehensive Public API Coverage Gate | CoverageGate |
 
 ---
 
@@ -125,9 +126,12 @@ PollyTransactionExtensions: HandleAmbiguousCommit() static + extension.
 DbContextTransactionExtensions.UseTransactionAsync (EF Core binding).
 
 ### Level 10 - Enterprise Architecture: Dual-Write Outbox & Idempotency
-Transactional Outbox pattern: Order + outbox message written atomically in one ExecuteAsync.
+Transactional Outbox pattern: Order + outbox message written atomically in one ExecuteAsync using AOT `ShowcaseJsonContext`.
 Idempotency key protection within the same DbTransaction.
 Clean Architecture layer ownership rules.
+
+### Level 11 - Comprehensive Public API Coverage Gate
+Exercises all v3.0.0 deferred (`IDeferredTransactionContext`, `IDeferredTransactionUnitOfWork`), autonomous (`AutonomousTransactionRunner`, `FakeAutonomousTransactionRunner`), session interceptor (`ITransactionLifecycleInterceptor`), Mediator policy (`ICommitOnFailureCommand`, `IConditionalCommitCommand<TResponse>`, `IDeferredTransactionalCommand`, `INonAutoTransactionalCommand`, `INonTransactionalCommand`, `TransactionPipelineOptions`, `IsTransactionalRequest`), Polly v8 `PredicateBuilder`, `PostgreSqlTransactionManager`, `PostgreSqlTransactionOptions`, all 4 `AddPostgreSqlTransaction` overloads, and Roslyn `ELT001` analyzer compliance.
 
 ---
 
@@ -140,8 +144,8 @@ samples/Showcase/
   ILevel.cs                       # Interface contract for all levels
   README.md                       # This document
   Levels/
-    Level0_Architecture.cs
-    Level1_GettingStarted.cs
+    Level0_Conceptual.cs
+    Level1_QuickStart.cs
     Level2_Configuration.cs
     Level3_RealUseCases.cs
     Level4_AdvancedIntegration.cs
@@ -151,6 +155,9 @@ samples/Showcase/
     Level8_Customization.cs
     Level9_Extensions.cs
     Level10_EnterpriseArchitecture.cs
+    Level11_ComprehensiveCoverage.cs
+  Support/
+    ShowcaseJsonContext.cs
 ```
 
 ---
@@ -171,8 +178,9 @@ samples/Showcase/
 | EricksonLopez.Transaction.Oracle | ODP.NET factory, OracleErrorClassifier |
 | EricksonLopez.Transaction.Sqlite | Microsoft.Data.Sqlite factory, SqliteErrorClassifier |
 | EricksonLopez.Transaction.EntityFrameworkCore | DbContextTransactionExtensions.UseTransactionAsync |
-| EricksonLopez.Transaction.Mediator | TransactionPipelineBehavior, ITransactionalCommand, TransactionalAttribute |
+| EricksonLopez.Transaction.Mediator | TransactionPipelineBehavior, ITransactionalCommand, ITransactionalCommandOptions, TransactionalAttribute |
 | EricksonLopez.Transaction.Resilience | PollyTransactionExtensions.HandleAmbiguousCommit |
+| EricksonLopez.Transaction.Analyzers | Roslyn analyzer `ELT001` wired via `OutputItemType="Analyzer"` |
 
 ---
 

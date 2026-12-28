@@ -98,13 +98,19 @@ To publish domain events to message brokers safely:
 
 ---
 
-### Rule 7: Guard Against Commit Ambiguity with Idempotency
+### Rule 7: Deferred Acquisition & Connection Pool Sizing for Autonomous Transactions
+- **DO**: Enable `TransactionOptions.Deferred` (`DeferAcquisition = true`) or `IDeferredTransactionalCommand` when workflows execute slow pre-database Argon2id hashing or external HTTP checks so zero pooled connections are held idle-in-transaction.
+- **DO**: Size your connection pool (`MaxPoolSize`) with headroom whenever nesting `IAutonomousTransactionRunner` (`RequireNew`) inside a materialized outer transaction, and configure explicit `TransactionOptions.Timeout` values: because each concurrent outer+autonomous pair holds **2 simultaneous physical connections**, setting `MaxPoolSize <= MaxConcurrentRequests` can cause pool-starvation waits under burst load.
+
+---
+
+### Rule 8: Guard Against Commit Ambiguity with Idempotency
 - **DO**: Include an `idempotency_key` or unique business identifier in critical tables.
 - **DO**: Catch `TransactionCommitException` when `ex.IsAmbiguous == true` and execute an idempotency check against the database before deciding whether to retry.
 
 ---
 
-### Rule 8: Native AOT Compliance Invariants
+### Rule 9: Native AOT Compliance Invariants
 - **DO**: Use static method groups, source-generated logging (`[LoggerMessage]`), and strongly typed configuration records.
 - **DON'T**: Introduce unconstrained reflection, `MakeGenericType`, or dynamic IL generation (`System.Reflection.Emit`) in transaction lifecycles.
 

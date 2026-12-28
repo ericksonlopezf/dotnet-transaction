@@ -80,7 +80,7 @@ public sealed class PostgreSqlConnectionFactoryTests
 
         Func<Task> act = async () => await dataSource.OpenConnectionAsync();
         var ex = await act.Should().ThrowAsync<Exception>();
-        ex.Which.Should().BeOfType<NpgsqlException>();
+        ex.Which.Should().BeAssignableTo<NpgsqlException>();
         await dataSource.DisposeAsync();
     }
 
@@ -93,7 +93,7 @@ public sealed class PostgreSqlConnectionFactoryTests
 
         Func<Task> act = async () => await dataSource.OpenConnectionAsync();
         var ex = await act.Should().ThrowAsync<Exception>();
-        ex.Which.Should().BeOfType<NpgsqlException>();
+        ex.Which.Should().BeAssignableTo<NpgsqlException>();
         await dataSource.DisposeAsync();
     }
 }

@@ -1,17 +1,17 @@
 # Level 00: Conceptual & Architectural Foundations
 
-> **Level:** 00 | **Category:** Conceptual | **Executable Reference:** [`Level0_Conceptual.cs`](file:///d:/DevData/ericksonlopez.dev/dotnet-transaction/samples/Showcase/Levels/Level0_Conceptual.cs)
+> **Level:** 00 | **Category:** Conceptual | **Executable Reference:** [`Level0_Conceptual.cs`](../../samples/Showcase/Levels/Level0_Conceptual.cs)
 
 ---
 
 ## 1. What is `EricksonLopez.Transaction`?
 
-`EricksonLopez.Transaction` is a high-performance, explicit, composable, and Native AOT-ready transaction boundary coordinator built natively on top of ADO.NET [`DbConnection`](file:///d:/DevData/ericksonlopez.dev/dotnet-transaction/src/EricksonLopez.Transaction.Abstractions/IDbConnectionFactory.cs) and `DbTransaction`.
+`EricksonLopez.Transaction` is a high-performance, explicit, composable, and Native AOT-ready transaction boundary coordinator built natively on top of ADO.NET [`DbConnection`](../../src/EricksonLopez.Transaction.Abstractions/IDbConnectionFactory.cs) and `DbTransaction`.
 
 It addresses fundamental consistency and architectural challenges in modern .NET 10 Clean Architecture / DDD applications:
 - **Eliminates leaky transaction boundaries** across Application and Infrastructure layers.
 - **Provides automatic hierarchical Savepoints** for nested transaction scopes.
-- **Integrates seamlessly with functional `Result<T>` monads** for automatic rollback upon business failure without requiring exception throwing.
+- **Integrates directly with functional `Result<T>` monads** for automatic rollback upon business failure without requiring exception throwing.
 - **Accurately distinguishes ambiguous commit failures** (network drops vs database aborts) via `TransactionCommitException.IsAmbiguous`.
 - **Emits native OpenTelemetry metrics and distributed tracing activities**.
 - **Guarantees 100% Native AOT and trimming compliance** with zero dynamic reflection.

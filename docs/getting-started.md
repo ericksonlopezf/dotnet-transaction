@@ -1,6 +1,6 @@
 # Getting Started with EricksonLopez.Transaction
 
-> **Comprehensive Developer Guide for Architecting Relational Database Transactions in Modern .NET 8, 9, and 10.**
+> **Comprehensive Developer Guide for Architecting Relational Database Transactions in Modern .NET 10 LTS.**
 
 ---
 
@@ -51,14 +51,14 @@ Select the packages suited to your application architecture:
 Dialect packages provide pre-configured connection pooling, read-only mode SQL execution, and vendor-specific error classifiers:
 
 ```csharp
-// PostgreSQL
+// PostgreSQL (registers IDbConnectionFactory as Scoped; sibling 5 dialects register Singleton)
 builder.Services.AddPostgreSqlTransaction(
     connectionString: builder.Configuration.GetConnectionString("Postgres")!,
     configure: options =>
     {
-        options.IsolationLevel = TransactionIsolationLevel.ReadCommitted;
-        options.Timeout = TimeSpan.FromSeconds(15);
-        options.SanitizeTelemetryMetadata = true;
+        options.DefaultIsolationLevel = TransactionIsolationLevel.ReadCommitted;
+        options.DefaultTimeout = TimeSpan.FromSeconds(15);
+        options.DeferAcquisitionByDefault = true;
     });
 
 // Microsoft SQL Server
@@ -70,11 +70,16 @@ builder.Services.AddSqliteTransaction(
     connectionString: "Data Source=app.db;Cache=Shared;");
 ```
 
+> **Open vs. Closed Connection Contract (`BC-002`)**: `IDbConnectionFactory.CreateConnectionAsync(ct)` **returns an already-opened `DbConnection`** (never call `conn.OpenAsync()` a second time), whereas synchronous `IDbConnectionFactory.CreateConnection()` **returns an unopened (`ConnectionState.Closed`) `DbConnection`** that the caller or `TransactionManager` opens before issuing SQL commands.
+
 ### Option B: Custom Connection Factory
 
 If you manage connections manually or integrate custom pooling:
 
 ```csharp
+// Registration:
+builder.Services.AddTransaction<TenantAwareConnectionFactory>();
+
 public class TenantAwareConnectionFactory : IDbConnectionFactory
 {
     private readonly ITenantProvider _tenantProvider;
@@ -84,6 +89,9 @@ public class TenantAwareConnectionFactory : IDbConnectionFactory
         _tenantProvider = tenantProvider;
     }
 
+    public DbConnection CreateConnection() =>
+        new NpgsqlConnection(_tenantProvider.GetCurrentConnectionString());
+
     public async ValueTask<DbConnection> CreateConnectionAsync(CancellationToken cancellationToken = default)
     {
         var connStr = _tenantProvider.GetCurrentConnectionString();
@@ -92,9 +100,6 @@ public class TenantAwareConnectionFactory : IDbConnectionFactory
         return connection;
     }
 }
-
-// Registration:
-builder.Services.AddTransaction<TenantAwareConnectionFactory>();
 ```
 
 ---
@@ -219,6 +224,9 @@ using EricksonLopez.Mediator;
 using EricksonLopez.Transaction;
 using EricksonLopez.Transaction.Mediator;
 
+// Registered in DI:
+builder.Services.AddTransactionPipelineBehavior();
+
 public record CreateInvoiceCommand(string CustomerId, decimal Amount) 
     : ICommand<InvoiceResponse>, ITransactionalCommand, ITransactionalCommandOptions
 {
@@ -228,16 +236,13 @@ public record CreateInvoiceCommand(string CustomerId, decimal Amount)
         Timeout = TimeSpan.FromSeconds(10)
     };
 }
-
-// Registered in DI:
-builder.Services.AddTransactionPipelineBehavior();
 ```
 
 ---
 
 ## 6. Unit Testing Without a Database (`EricksonLopez.Transaction.Testing`)
 
-Use `FakeTransactionManager` and `FakeTransactionContext` to write lightning-fast unit tests:
+Use `FakeTransactionManager` and `FakeTransactionContext` to write deterministic, zero-I/O unit tests:
 
 ```csharp
 using EricksonLopez.Transaction;

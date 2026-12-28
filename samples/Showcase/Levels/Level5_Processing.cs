@@ -9,12 +9,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace EricksonLopez.Transaction.Showcase.Levels;
 
-/// <summary>
-/// Level 05: Nested Transactions, Savepoints, Ambient Context Flow &amp; All NestedTransactionBehavior Modes.
-/// Demonstrates hierarchical Savepoint semantics, partial rollback recovery, direct ISavepoint API,
-/// ambient AsyncLocal context propagation, and all four NestedTransactionBehavior values:
-/// UseSavepoint, JoinExisting, RequireNew, Suppress.
-/// </summary>
 public sealed class Level5_Processing : ILevel
 {
     public int LevelNumber => 5;
@@ -53,7 +47,7 @@ public sealed class Level5_Processing : ILevel
         using ServiceProvider localProvider = services.BuildServiceProvider();
         ITransactionManager transactionManager = localProvider.GetRequiredService<ITransactionManager>();
 
-        // ─── Part 1: Nested Scope with Automatic Savepoints (NestedTransactionBehavior.UseSavepoint) ──
+        // Part 1: Nested Scope with Automatic Savepoints (NestedTransactionBehavior.UseSavepoint)
 
         Console.WriteLine("[Part 1] Hierarchical Savepoints & Partial Rollback Recovery (via nested ExecuteAsync):");
         Console.WriteLine("  Scenario: batch job with 3 items — Item 1 OK, Item 2 fails (savepoint rolled back), Item 3 OK, batch commits.\n");
@@ -125,7 +119,7 @@ public sealed class Level5_Processing : ILevel
         Console.WriteLine($"  • Total Items Saved in DB: {savedItemsCount} (Expected: 2 -> item-1 and item-3)");
         Console.WriteLine($"  • Corrupt Item 2 in DB:    {item2Exists} (Expected: 0 -> rolled back to savepoint)\n");
 
-        // ─── Part 2: Direct ISavepoint API — CreateSavepointAsync, Name, RollbackAsync, ReleaseAsync ──
+        // Part 2: Direct ISavepoint API — CreateSavepointAsync, Name, RollbackAsync, ReleaseAsync
 
         Console.WriteLine("[Part 2] Direct ISavepoint API (ITransactionContext.CreateSavepointAsync, ISavepoint.Name, RollbackAsync, ReleaseAsync):\n");
 
@@ -179,7 +173,7 @@ public sealed class Level5_Processing : ILevel
         Console.WriteLine($"  • Items Committed for job-200:   {diItemCount} (Expected: 1 -> only Item A)");
         Console.WriteLine($"  • Corrupt Item B (di-2) in DB:  {diItem2Exists} (Expected: 0 -> rolled back via savepointB.RollbackAsync)\n");
 
-        // ─── Part 3: Ambient Context Propagation (AsyncLocal) ─────────────────────
+        // Part 3: Ambient Context Propagation (AsyncLocal)
 
         Console.WriteLine("[Part 3] Ambient Context Flow (AsyncLocal):");
         await transactionManager.ExecuteAsync(async context =>
@@ -192,7 +186,7 @@ public sealed class Level5_Processing : ILevel
 
         Console.WriteLine($"  -> After Outer Scope Disposed: CurrentContext is null: {transactionManager.CurrentContext is null}");
 
-        // ─── Part 4: NestedTransactionBehavior.JoinExisting ───────────────────────
+        // Part 4: NestedTransactionBehavior.JoinExisting
 
         Console.WriteLine("\n[Part 4] NestedTransactionBehavior.JoinExisting — All nested failures invalidate the outer transaction:\n");
         Console.WriteLine("  Semantic: The nested call joins the existing transaction without creating any savepoint.");
@@ -238,7 +232,7 @@ public sealed class Level5_Processing : ILevel
         Console.WriteLine($"  • JoinExisting: batch_jobs committed = {jobId3Count} (Expected: 1)");
         Console.WriteLine($"  • JoinExisting: job_items committed  = {jeItemCount} (Expected: 1)");
 
-        // ─── Part 5: NestedTransactionBehavior.RequireNew ─────────────────────────
+        // Part 5: NestedTransactionBehavior.RequireNew
 
         Console.WriteLine("\n[Part 5] NestedTransactionBehavior.RequireNew — Independent physical transaction:\n");
         Console.WriteLine("  Semantic: RequireNew always opens a new independent physical connection and transaction,");
@@ -292,7 +286,7 @@ public sealed class Level5_Processing : ILevel
         Console.WriteLine($"  • RequireNew: outer job committed  = {job4Outer} (Expected: 1)");
         Console.WriteLine($"  • RequireNew: inner job committed  = {job4Inner} (Expected: 1)");
 
-        // ─── Part 6: NestedTransactionBehavior.Suppress ───────────────────────────
+        // Part 6: NestedTransactionBehavior.Suppress
 
         Console.WriteLine("\n[Part 6] NestedTransactionBehavior.Suppress — Suspend ambient transaction:\n");
         Console.WriteLine("  Semantic: Suppress executes the nested scope without any transaction enlistment.");

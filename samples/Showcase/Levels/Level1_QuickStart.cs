@@ -9,10 +9,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace EricksonLopez.Transaction.Showcase.Levels;
 
-/// <summary>
-/// Level 01: Quick Start &amp; Minimal Setup.
-/// Demonstrates DI registration and basic atomic execution with ExecuteAsync.
-/// </summary>
 public sealed class Level1_QuickStart : ILevel
 {
     public int LevelNumber => 1;

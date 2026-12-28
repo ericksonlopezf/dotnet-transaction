@@ -8,9 +8,11 @@ using EricksonLopez.Transaction;
 using EricksonLopez.Transaction.Diagnostics;
 using EricksonLopez.Transaction.Exceptions;
 using EricksonLopez.Transaction.MariaDb;
+using EricksonLopez.Transaction.Mediator;
 using EricksonLopez.Transaction.MySql;
 using EricksonLopez.Transaction.Oracle;
 using EricksonLopez.Transaction.PostgreSql;
+using EricksonLopez.Transaction.Resilience;
 using EricksonLopez.Transaction.Result;
 using EricksonLopez.Transaction.Sqlite;
 using EricksonLopez.Transaction.SqlServer;
@@ -38,7 +40,7 @@ void Assert([DoesNotReturnIf(false)] bool condition, string testName)
     Console.WriteLine($"[PASS] {testName}");
 }
 
-// ── 1. TransactionOptions & Enums ──────────────────────────────────────────
+// 1. TransactionOptions & Enums
 Console.WriteLine("\n--- 1. TransactionOptions & Invariants ---");
 
 var defaultOptions = TransactionOptions.Default;
@@ -55,7 +57,7 @@ Assert(timeoutOptions.Timeout == TimeSpan.FromSeconds(5), "Timeout option is set
 var readOnlyOptions = TransactionOptions.ReadOnlyMode;
 Assert(readOnlyOptions.ReadOnly, "ReadOnly mode is true");
 
-// ── 2. Transaction Exception Hierarchy ────────────────────────────────────
+// 2. Transaction Exception Hierarchy
 Console.WriteLine("\n--- 2. Transaction Exceptions ---");
 
 var innerTimeout = new TimeoutException("Database connection timeout.");
@@ -70,7 +72,7 @@ var stateEx = new TransactionStateException(TransactionState.Committed, "Rollbac
 Assert(stateEx.ActualState == TransactionState.Committed, "State exception contains actual state");
 Assert(stateEx.AttemptedOperation == "Rollback", "State exception contains attempted operation");
 
-// ── 3. TransactionManager Physical Execution ──────────────────────────────
+// 3. TransactionManager Physical Execution
 Console.WriteLine("\n--- 3. TransactionManager Physical Execution ---");
 
 var masterConn = new SqliteConnection("Data Source=aot_test_db;Mode=Memory;Cache=Shared");
@@ -143,7 +145,7 @@ using (var verifyConn2 = factory.CreateConnection())
     Assert(count == 0, "Failed transaction was completely rolled back");
 }
 
-// ── 4. Nested Savepoint Execution ─────────────────────────────────────────
+// 4. Nested Savepoint Execution
 Console.WriteLine("\n--- 4. Nested Savepoint Scopes ---");
 
 await manager.ExecuteAsync(async outerContext =>
@@ -173,7 +175,7 @@ using (var verifyNested = factory.CreateConnection())
     Assert(nestedCount == 2, "Both outer and nested savepoint operations committed successfully");
 }
 
-// ── 5. Result Monad Integration ───────────────────────────────────────────
+// 5. Result Monad Integration
 Console.WriteLine("\n--- 5. Result Monad Auto-Rollback ---");
 
 var successResult = await manager.ExecuteResultAsync(async context =>
@@ -206,7 +208,7 @@ using (var verifyResultRollback = factory.CreateConnection())
     Assert(failedCount == 0, "Result.Failure triggered automatic rollback of database transaction");
 }
 
-// ── 6. Dialect Error Classifiers ──────────────────────────────────────────
+// 6. Dialect Error Classifiers
 Console.WriteLine("\n--- 6. Dialect Error Classifiers ---");
 
 var timeoutExGeneric = new TimeoutException("Connection dropped");
@@ -217,7 +219,7 @@ Assert(MariaDbErrorClassifier.IsTransient(timeoutExGeneric), "MariaDbErrorClassi
 Assert(OracleErrorClassifier.IsTransient(timeoutExGeneric), "OracleErrorClassifier detects transient timeout");
 Assert(SqliteErrorClassifier.IsTransient(timeoutExGeneric), "SqliteErrorClassifier detects transient timeout");
 
-// ── 7. OpenTelemetry Diagnostics ──────────────────────────────────────────
+// 7. OpenTelemetry Diagnostics
 Console.WriteLine("\n--- 7. Diagnostics Verification ---");
 
 TransactionDiagnostics.RecordStarted(TransactionIsolationLevel.ReadCommitted);
@@ -231,7 +233,7 @@ TransactionDiagnostics.RecordSavepointReleased();
 Assert(TransactionDiagnostics.Meter.Name == "EricksonLopez.Transaction", "Meter name is EricksonLopez.Transaction");
 Assert(TransactionDiagnostics.ActivitySource.Name == "EricksonLopez.Transaction", "ActivitySource name is EricksonLopez.Transaction");
 
-// ── 8. In-Memory Testing Doubles ──────────────────────────────────────────
+// 8. In-Memory Testing Doubles
 Console.WriteLine("\n--- 8. Testing Doubles (FakeTransactionManager) ---");
 
 var fakeManager = new FakeTransactionManager();
@@ -245,7 +247,7 @@ Assert(fakeManager.StartedTransactions.Count == 1, "FakeTransactionManager track
 Assert(fakeManager.StartedTransactions[0].CommitCount == 1, "FakeTransaction tracked commit");
 Assert(fakeManager.StartedTransactions[0].RollbackCount == 0, "FakeTransaction tracked zero rollbacks");
 
-// ── 9. Suppressed Scope & Parameterless ExecuteAsync ─────────────────────────
+// 9. Suppressed Scope & Parameterless ExecuteAsync
 Console.WriteLine("\n--- 9. Suppressed Scope & Parameterless Overloads ---");
 
 await manager.ExecuteAsync(async () =>
@@ -264,6 +266,66 @@ await manager.ExecuteAsync(async outer =>
 
     Assert(ReferenceEquals(manager.CurrentContext, outer), "Ambient context is restored after Suppressed scope");
 });
+
+// 10. Deferred Acquisition, Autonomous Runner, Mediator & Resilience (v3.1.0)
+Console.WriteLine("\n--- 10. Deferred, Autonomous, Mediator & Resilience AOT Verification ---");
+
+int deferredCheckouts = 0;
+var deferredFactory = new DelegateDbConnectionFactory(() =>
+{
+    Interlocked.Increment(ref deferredCheckouts);
+    var conn = new SqliteConnection("Data Source=aot_test_db;Mode=Memory;Cache=Shared");
+    conn.Open();
+    return conn;
+});
+var deferredManager = new TransactionManager(deferredFactory);
+await using (var unmaterializedTx = await deferredManager.BeginAsync(TransactionOptions.Deferred))
+{
+    Assert(unmaterializedTx.Context is IDeferredTransactionContext { IsMaterialized: false }, "Deferred context starts unmaterialized");
+    await unmaterializedTx.CommitAsync();
+}
+Assert(deferredCheckouts == 0, "Unmaterialized deferred transaction checks out zero connections");
+
+var autonomousRunner = new AutonomousTransactionRunner(manager);
+await deferredManager.ExecuteAsync(async outerCtx =>
+{
+    await autonomousRunner.ExecuteAsync(async (autoCtx, ct) =>
+    {
+        using var autoCmd = autoCtx.Connection.CreateCommand();
+        autoCmd.Transaction = (SqliteTransaction)autoCtx.Transaction;
+        autoCmd.CommandText = "INSERT INTO accounts (id, balance) VALUES (99, 777.0);";
+        await autoCmd.ExecuteNonQueryAsync(ct);
+    });
+    Assert(ReferenceEquals(deferredManager.CurrentContext, outerCtx), "Outer deferred ambient context restored after autonomous execution");
+}, TransactionOptions.Deferred);
+
+using (var checkAutoCmd = masterConn.CreateCommand())
+{
+    checkAutoCmd.CommandText = "SELECT balance FROM accounts WHERE id = 99;";
+    var autoBal = Convert.ToDouble(await checkAutoCmd.ExecuteScalarAsync());
+    Assert(Math.Abs(autoBal - 777.0) < 0.01, "Autonomous transaction durably persisted row");
+}
+
+var ambiguousCommit = new TransactionCommitException("Ambiguous network drop", new TimeoutException(), isAmbiguous: true);
+Assert(!PostgreSqlErrorClassifier.IsTransient(ambiguousCommit), "PostgreSqlErrorClassifier rejects ambiguous commit as non-transient");
+Assert(!SqlServerErrorClassifier.IsTransient(ambiguousCommit), "SqlServerErrorClassifier rejects ambiguous commit as non-transient");
+Assert(!MySqlErrorClassifier.IsTransient(ambiguousCommit), "MySqlErrorClassifier rejects ambiguous commit as non-transient");
+Assert(!MariaDbErrorClassifier.IsTransient(ambiguousCommit), "MariaDbErrorClassifier rejects ambiguous commit as non-transient");
+Assert(!OracleErrorClassifier.IsTransient(ambiguousCommit), "OracleErrorClassifier rejects ambiguous commit as non-transient");
+Assert(!SqliteErrorClassifier.IsTransient(ambiguousCommit), "SqliteErrorClassifier rejects ambiguous commit as non-transient");
+
+var pollyBuilder = PollyTransactionExtensions.HandleAmbiguousCommit();
+Assert(pollyBuilder is not null, "PollyTransactionExtensions.HandleAmbiguousCommit compiles cleanly under AOT");
+
+var services = new ServiceCollection();
+services.AddTransaction(_ => factory);
+services.AddTransactionPipelineBehavior();
+using (var sp = services.BuildServiceProvider())
+{
+    using var scope = sp.CreateScope();
+    Assert(scope.ServiceProvider.GetService<IAutonomousTransactionRunner>() is not null, "DI resolves IAutonomousTransactionRunner under AOT");
+    Assert(scope.ServiceProvider.GetService<IDeferredTransactionUnitOfWork>() is not null, "DI resolves IDeferredTransactionUnitOfWork under AOT");
+}
 
 Console.WriteLine("\n=================================================");
 Console.WriteLine($" ALL {passedTests} NATIVE AOT SUITE TESTS PASSED SUCCESSFULLY! ");

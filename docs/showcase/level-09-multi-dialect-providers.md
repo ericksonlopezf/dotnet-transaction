@@ -1,6 +1,6 @@
 # Level 09: Multi-DB Dialect Providers, Factories & Mediator Attributes
 
-> **Level:** 09 | **Category:** Dialects | **Executable Reference:** [`Level9_Extensions.cs`](file:///d:/DevData/ericksonlopez.dev/dotnet-transaction/samples/Showcase/Levels/Level9_Extensions.cs)
+> **Level:** 09 | **Category:** Dialects | **Executable Reference:** [`Level9_Extensions.cs`](../../samples/Showcase/Levels/Level9_Extensions.cs)
 
 ---
 
@@ -49,30 +49,36 @@ builder.Services.AddSqliteTransaction("Data Source=app.db;");
 |---|---|---|---|---|
 | PostgreSQL | ✅ Full (`SAVEPOINT`/`ROLLBACK TO`/`RELEASE`) | ✅ `SET TRANSACTION READ ONLY` | ✅ MVCC | `PostgreSqlErrorClassifier` |
 | SQL Server | ✅ (`SAVE TRANSACTION`/`ROLLBACK`) | ❌ | ✅ tempdb row versioning | `SqlServerErrorClassifier` |
-| MySQL/MariaDB | ✅ InnoDB | ❌ | ❌ | `MySqlErrorClassifier` |
-| Oracle | ✅ (`SAVEPOINT`/`ROLLBACK TO SAVEPOINT`) | ❌ | ❌ | `OracleErrorClassifier` |
+| MySQL/MariaDB | ✅ InnoDB | ✅ `SET TRANSACTION READ ONLY` (pre-begin) | ❌ | `MySqlErrorClassifier` / `MariaDbErrorClassifier` |
+| Oracle | ✅ (`SAVEPOINT`/`ROLLBACK TO SAVEPOINT`) | ✅ `SET TRANSACTION READ ONLY` | ❌ | `OracleErrorClassifier` |
 | SQLite | ✅ WAL mode | ❌ | ❌ | `SqliteErrorClassifier` |
 
 ---
 
-## 4. `TransactionalAttribute` — Reflection-Based Command Configuration
+## 4. `TransactionalAttribute` — Passive Metadata Marker (`ADR-032`)
 
-`TransactionalAttribute` decorates a mediator command class to specify transaction isolation level and timeout declaratively. The `TransactionPipelineBehavior` reads this attribute at runtime.
+`TransactionalAttribute` is strictly a **passive declarative metadata marker** (`ADR-032`) for documentation, custom analyzers, or external source generators. To guarantee 100% Native AOT and trimming safety without reflection, **`TransactionPipelineBehavior` does NOT read `[Transactional]` at runtime**.
 
 ```csharp
 [Transactional(TransactionIsolationLevel.Serializable, TimeoutSeconds = 30)]
-public sealed record PlaceOrderCommand : ITransactionalCommand
+public sealed record PlaceOrderCommand : ITransactionalCommand, ITransactionalCommandOptions
 {
     public Guid OrderId { get; init; }
     public decimal Amount { get; init; }
+
+    public TransactionOptions TransactionOptions => new()
+    {
+        IsolationLevel = TransactionIsolationLevel.Serializable,
+        Timeout = TimeSpan.FromSeconds(30)
+    };
 }
 ```
 
-> **AOT Note:** `TransactionalAttribute` uses reflection (`CustomAttributeExtensions.GetCustomAttribute<T>`). In Native AOT scenarios where reflection is restricted, implement `ITransactionalCommandOptions` on your command record instead.
+> **Important (`ADR-032`):** Always implement `ITransactionalCommandOptions` (or `IDeferredTransactionalCommand` / `ICommitOnFailureCommand`) when configuring runtime transaction behavior on Mediator commands.
 
 ---
 
-## 5. `ITransactionalCommandOptions` — AOT-Safe Alternative (No Reflection)
+## 5. `ITransactionalCommandOptions` — Runtime AOT-Safe Contract (Zero Reflection)
 
 ```csharp
 public sealed record PlaceOrderCommand : ITransactionalCommand, ITransactionalCommandOptions
@@ -80,7 +86,7 @@ public sealed record PlaceOrderCommand : ITransactionalCommand, ITransactionalCo
     public Guid OrderId { get; init; }
     public decimal Amount { get; init; }
 
-    // TransactionPipelineBehavior reads this at compile-time — no reflection
+    // TransactionPipelineBehavior dispatches via interface cast — zero reflection
     public TransactionOptions TransactionOptions => new()
     {
         IsolationLevel = TransactionIsolationLevel.Serializable,
@@ -91,10 +97,10 @@ public sealed record PlaceOrderCommand : ITransactionalCommand, ITransactionalCo
 
 **Comparison:**
 
-| Approach | AOT-Safe | Reflection-Free | Per-Instance Options |
-|---|---|---|---|
-| `TransactionalAttribute` | ❌ | ❌ | ❌ (class-level) |
-| `ITransactionalCommandOptions` | ✅ | ✅ | ✅ (instance-level) |
+| Approach | Runtime Effect in Pipeline | AOT-Safe | Reflection-Free | Per-Instance Options |
+|---|---|---|---|---|
+| `TransactionalAttribute` | ❌ None (metadata marker only) | ✅ | ✅ | ❌ (type-level) |
+| `ITransactionalCommandOptions` | ✅ Enforced by `TransactionPipelineBehavior` | ✅ | ✅ | ✅ (instance-level) |
 
 ---
 
@@ -102,8 +108,8 @@ public sealed record PlaceOrderCommand : ITransactionalCommand, ITransactionalCo
 
 ```csharp
 services.AddTransactionPipelineBehavior();
-// Registers: services.AddTransient(typeof(IPipelineBehavior<,>), typeof(TransactionPipelineBehavior<,>))
-// Only activates for commands implementing ITransactionalCommand.
+// Registers: IPipelineBehavior<,> -> TransactionPipelineBehavior<,>
+// Activates for ITransactionalCommand or ICommand<TResponse> (unless INonTransactionalCommand).
 ```
 
 The behavior:

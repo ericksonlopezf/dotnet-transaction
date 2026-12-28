@@ -14,11 +14,10 @@ namespace EricksonLopez.Transaction.Internal;
 /// </summary>
 internal sealed class PhysicalTransaction : ITransaction
 {
-    private readonly TransactionContext _context;
+    private readonly IInternalTransactionContext _context;
     private readonly TransactionStateMachine _stateMachine;
-    private readonly DbConnection _connection;
-    private readonly DbTransaction _transaction;
     private readonly bool _ownsConnection;
+    private readonly bool _sanitizeTelemetryMetadata;
     private readonly long _startTimestamp;
     private readonly Activity? _activity;
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -33,12 +32,28 @@ internal sealed class PhysicalTransaction : ITransaction
         bool ownsConnection,
         string? transactionName = null,
         bool sanitizeTelemetryMetadata = false)
+        : this(
+            context ?? throw new ArgumentNullException(nameof(context)),
+            stateMachine ?? throw new ArgumentNullException(nameof(stateMachine)),
+            ownsConnection,
+            transactionName,
+            sanitizeTelemetryMetadata)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        ArgumentNullException.ThrowIfNull(transaction);
+    }
+
+    internal PhysicalTransaction(
+        IInternalTransactionContext context,
+        TransactionStateMachine stateMachine,
+        bool ownsConnection,
+        string? transactionName = null,
+        bool sanitizeTelemetryMetadata = false)
     {
         _context = context ?? throw new ArgumentNullException(nameof(context));
         _stateMachine = stateMachine ?? throw new ArgumentNullException(nameof(stateMachine));
-        _connection = connection ?? throw new ArgumentNullException(nameof(connection));
-        _transaction = transaction ?? throw new ArgumentNullException(nameof(transaction));
         _ownsConnection = ownsConnection;
+        _sanitizeTelemetryMetadata = sanitizeTelemetryMetadata;
         _startTimestamp = Stopwatch.GetTimestamp();
 
         _activity = TransactionDiagnostics.StartActivity(
@@ -65,140 +80,181 @@ internal sealed class PhysicalTransaction : ITransaction
     /// <inheritdoc/>
     public async Task CommitAsync(CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed == 1, this);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) == 1, this);
 
-        using CancellationTokenSource linkedCts = CancellationTokenSource.CreateLinkedTokenSource(_context.CancellationToken, cancellationToken);
-        CancellationToken combinedToken = linkedCts.Token;
-
-        try
+        (CancellationToken combinedToken, CancellationTokenSource? linkedCts) = CancellationTokenMerger.Merge(_context.CancellationToken, cancellationToken);
+        using (linkedCts)
         {
-            await _gate.WaitAsync(combinedToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            _stateMachine.TransitionToFailed();
-            throw;
-        }
-        try
-        {
-            if (_context.IsRollbackOnly)
+            try
             {
-                await RollbackInternalAsync(combinedToken).ConfigureAwait(false);
-                throw new TransactionCommitException(
-                    $"Transaction '{TransactionId}' cannot be committed because it was marked rollback-only by an inner scope.");
+                await _gate.WaitAsync(combinedToken).ConfigureAwait(false);
             }
-
-            if (_stateMachine.CurrentState != TransactionState.Active)
+            catch (OperationCanceledException)
             {
-                throw new TransactionStateException(_stateMachine.CurrentState, "Commit");
-            }
+                if (await _gate.WaitAsync(0, CancellationToken.None).ConfigureAwait(false))
+                {
+                    try
+                    {
+                        if (Volatile.Read(ref _disposed) == 0)
+                        {
+                            _stateMachine.TransitionToFailed();
+                        }
+                    }
+                    finally
+                    {
+                        _gate.Release();
+                    }
+                }
 
-            bool commitDispatched = false;
+                throw;
+            }
 
             try
             {
-                await _context.ExecuteBeforeCommitHooksAsync(combinedToken).ConfigureAwait(false);
+                ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) == 1, this);
 
-                commitDispatched = true;
-                await _transaction.CommitAsync(combinedToken).ConfigureAwait(false);
-
-                _stateMachine.TransitionToCommitted();
-
-                double elapsedMs = Stopwatch.GetElapsedTime(_startTimestamp).TotalMilliseconds;
-                TransactionDiagnostics.RecordCommitted(_context.IsolationLevel, elapsedMs);
-                _activity?.SetTag(OutcomeTag, "committed");
-                _activity?.SetStatus(ActivityStatusCode.Ok);
-            }
-            catch (TransactionStateException)
-            {
-                throw;
-            }
-            catch (OperationCanceledException ex)
-            {
-                _stateMachine.TransitionToFailed();
-                if (commitDispatched)
+                if (_context.IsRollbackOnly)
                 {
-                    double elapsedMs = Stopwatch.GetElapsedTime(_startTimestamp).TotalMilliseconds;
-                    TransactionDiagnostics.RecordFailed(_context.IsolationLevel, elapsedMs, ex.GetType().Name);
-                    _activity?.SetTag(OutcomeTag, "failed");
-                    _activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+                    await RollbackInternalAsync(combinedToken).ConfigureAwait(false);
+                    throw CreateRollbackOnlyCommitException();
+                }
 
+                if (_stateMachine.CurrentState != TransactionState.Active)
+                {
+                    throw new TransactionStateException(_stateMachine.CurrentState, "Commit");
+                }
+
+                bool commitDispatched = false;
+
+                try
+                {
+                    await _context.ExecuteBeforeCommitHooksAsync(combinedToken).ConfigureAwait(false);
+
+                    if (_context.IsRollbackOnly)
+                    {
+                        await RollbackInternalAsync(combinedToken).ConfigureAwait(false);
+                        throw CreateRollbackOnlyCommitException();
+                    }
+
+                    combinedToken.ThrowIfCancellationRequested();
+
+                    DbTransaction? activeTx = _context.ActiveTransaction;
+                    if (activeTx is not null)
+                    {
+                        commitDispatched = true;
+                        await activeTx.CommitAsync(combinedToken).ConfigureAwait(false);
+                    }
+
+                    _stateMachine.TransitionToCommitted();
+
+                    double elapsedMs = Stopwatch.GetElapsedTime(_startTimestamp).TotalMilliseconds;
+                    TransactionDiagnostics.RecordCommitted(_context.IsolationLevel, elapsedMs);
+                    _activity?.SetTag(OutcomeTag, "committed");
+                    _activity?.SetStatus(ActivityStatusCode.Ok);
+                }
+                catch (TransactionStateException)
+                {
+                    throw;
+                }
+                catch (TransactionCommitException) when (!commitDispatched)
+                {
+                    throw;
+                }
+                catch (OperationCanceledException ex)
+                {
+                    _stateMachine.TransitionToFailed();
+                    if (commitDispatched)
+                    {
+                        RecordFailureDiagnostics(ex);
+                        await _context.ExecuteOnExceptionHooksAsync(ex, CancellationToken.None).ConfigureAwait(false);
+
+                        throw new TransactionCommitException(
+                            $"Failed to commit transaction '{TransactionId}'. The operation was canceled after the commit was dispatched to the database engine. The final database state is indeterminate.",
+                            ex,
+                            isAmbiguous: true);
+                    }
+
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    _stateMachine.TransitionToFailed();
+                    RecordFailureDiagnostics(ex);
                     await _context.ExecuteOnExceptionHooksAsync(ex, CancellationToken.None).ConfigureAwait(false);
 
                     throw new TransactionCommitException(
-                        $"Failed to commit transaction '{TransactionId}'. The operation was canceled after the commit was dispatched to the database engine. The final database state is indeterminate.",
+                        $"Failed to commit transaction '{TransactionId}'. The final database state may be indeterminate.",
                         ex,
-                        isAmbiguous: true);
+                        isAmbiguous: commitDispatched);
                 }
-                throw;
+
+                try
+                {
+                    await _context.ExecuteAfterCommitHooksAsync(combinedToken).ConfigureAwait(false);
+                }
+                catch (Exception hookEx)
+                {
+                    SetActivityErrorStatus(hookEx.Message);
+                    await _context.ExecuteOnExceptionHooksAsync(hookEx, CancellationToken.None).ConfigureAwait(false);
+
+                    throw new TransactionPostCommitException(
+                        $"The database transaction '{TransactionId}' was committed successfully, but one or more post-commit hooks failed.",
+                        hookEx);
+                }
             }
-            catch (Exception ex)
+            finally
             {
-                _stateMachine.TransitionToFailed();
-
-                double elapsedMs = Stopwatch.GetElapsedTime(_startTimestamp).TotalMilliseconds;
-                TransactionDiagnostics.RecordFailed(_context.IsolationLevel, elapsedMs, ex.GetType().Name);
-                _activity?.SetTag(OutcomeTag, "failed");
-                _activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
-
-                await _context.ExecuteOnExceptionHooksAsync(ex, CancellationToken.None).ConfigureAwait(false);
-
-                // An exception during Commit is only ambiguous if the commit command was dispatched to the database engine
-                throw new TransactionCommitException(
-                    $"Failed to commit transaction '{TransactionId}'. The final database state may be indeterminate.",
-                    ex,
-                    isAmbiguous: commitDispatched);
+                _gate.Release();
             }
-
-            try
-            {
-                await _context.ExecuteAfterCommitHooksAsync(combinedToken).ConfigureAwait(false);
-            }
-            catch (Exception hookEx)
-            {
-                _activity?.SetStatus(ActivityStatusCode.Error, hookEx.Message);
-                await _context.ExecuteOnExceptionHooksAsync(hookEx, CancellationToken.None).ConfigureAwait(false);
-
-                throw new TransactionPostCommitException(
-                    $"The database transaction '{TransactionId}' was committed successfully, but one or more post-commit hooks failed.",
-                    hookEx);
-            }
-        }
-        finally
-        {
-            _gate.Release();
         }
     }
 
     /// <inheritdoc/>
     public async Task RollbackAsync(CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed == 1, this);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) == 1, this);
 
         if (_stateMachine.CurrentState is TransactionState.RolledBack or TransactionState.Disposed)
         {
             return;
         }
 
-        using CancellationTokenSource linkedCts = CancellationTokenSource.CreateLinkedTokenSource(_context.CancellationToken, cancellationToken);
-        CancellationToken combinedToken = linkedCts.Token;
-
-        await _gate.WaitAsync(combinedToken).ConfigureAwait(false);
-        try
+        (CancellationToken combinedToken, CancellationTokenSource? linkedCts) = CancellationTokenMerger.Merge(_context.CancellationToken, cancellationToken);
+        using (linkedCts)
         {
-            await RollbackInternalAsync(combinedToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            _gate.Release();
+            await _gate.WaitAsync(combinedToken).ConfigureAwait(false);
+            try
+            {
+                ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) == 1, this);
+                await RollbackInternalAsync(combinedToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                _gate.Release();
+            }
         }
     }
 
     private async Task RollbackInternalAsync(CancellationToken combinedToken)
     {
+        if (_stateMachine.CurrentState is TransactionState.RolledBack or TransactionState.Disposed)
+        {
+            return;
+        }
+
+        if (_stateMachine.CurrentState == TransactionState.Committed)
+        {
+            throw new TransactionStateException(TransactionState.Committed, "Rollback");
+        }
+
         try
         {
-            await _transaction.RollbackAsync(combinedToken).ConfigureAwait(false);
+            DbTransaction? activeTx = _context.ActiveTransaction;
+            if (activeTx is not null)
+            {
+                await activeTx.RollbackAsync(combinedToken).ConfigureAwait(false);
+            }
+
             _stateMachine.TransitionToRolledBack();
 
             double elapsedMs = Stopwatch.GetElapsedTime(_startTimestamp).TotalMilliseconds;
@@ -227,25 +283,27 @@ internal sealed class PhysicalTransaction : ITransaction
     /// <inheritdoc/>
     public async Task<ISavepoint> CreateSavepointAsync(string name, CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed == 1, this);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) == 1, this);
 
-        using CancellationTokenSource linkedCts = CancellationTokenSource.CreateLinkedTokenSource(_context.CancellationToken, cancellationToken);
-        CancellationToken combinedToken = linkedCts.Token;
-
-        await _gate.WaitAsync(combinedToken).ConfigureAwait(false);
-        try
+        (CancellationToken combinedToken, CancellationTokenSource? linkedCts) = CancellationTokenMerger.Merge(_context.CancellationToken, cancellationToken);
+        using (linkedCts)
         {
-
-            if (_stateMachine.CurrentState != TransactionState.Active)
+            await _gate.WaitAsync(combinedToken).ConfigureAwait(false);
+            try
             {
-                throw new TransactionStateException(_stateMachine.CurrentState, "CreateSavepoint");
-            }
+                ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) == 1, this);
 
-            return await _context.CreateSavepointAsync(name, combinedToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            _gate.Release();
+                if (_stateMachine.CurrentState != TransactionState.Active)
+                {
+                    throw new TransactionStateException(_stateMachine.CurrentState, "CreateSavepoint");
+                }
+
+                return await _context.CreateSavepointAsync(name, combinedToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                _gate.Release();
+            }
         }
     }
 
@@ -257,38 +315,41 @@ internal sealed class PhysicalTransaction : ITransaction
             return;
         }
 
-        // Wait for any active commit/rollback/savepoint in progress to finish cleanly before tearing down resources
         await _gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
         try
         {
+            DbConnection? activeConnection = _context.ActiveConnection;
+            DbTransaction? activeTransaction = _context.ActiveTransaction;
+
             TransactionState currentState = _stateMachine.CurrentState;
             if (currentState is TransactionState.Active or TransactionState.Failed or TransactionState.Created)
             {
                 try
                 {
-                    await _transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+                    if (activeTransaction is not null)
+                    {
+                        await activeTransaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+                    }
+
                     _stateMachine.TransitionToRolledBack();
+
+                    double elapsedMs = Stopwatch.GetElapsedTime(_startTimestamp).TotalMilliseconds;
+                    TransactionDiagnostics.RecordRolledBack(_context.IsolationLevel, elapsedMs);
+                    _activity?.SetTag(OutcomeTag, "rolled_back");
+
                     await _context.ExecuteAfterRollbackHooksAsync(CancellationToken.None).ConfigureAwait(false);
                 }
                 catch (Exception ex)
                 {
                     _stateMachine.TransitionToFailed();
-
-                    double elapsedMs = Stopwatch.GetElapsedTime(_startTimestamp).TotalMilliseconds;
-                    TransactionDiagnostics.RecordFailed(_context.IsolationLevel, elapsedMs, ex.GetType().Name);
-                    _activity?.SetTag(OutcomeTag, "failed");
-                    _activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
-
+                    RecordFailureDiagnostics(ex);
                     await _context.ExecuteOnExceptionHooksAsync(ex, CancellationToken.None).ConfigureAwait(false);
 
-                    // If we do not own the connection, and rollback failed during disposal,
-                    // the connection may remain in an uncommitted/broken transaction state on the database server.
-                    // To prevent connection pool contamination, proactively close the connection.
                     if (!_ownsConnection)
                     {
                         try
                         {
-                            await _connection.CloseAsync().ConfigureAwait(false);
+                            await activeConnection!.CloseAsync().ConfigureAwait(false);
                         }
                         catch
                         {
@@ -298,20 +359,23 @@ internal sealed class PhysicalTransaction : ITransaction
                 }
             }
 
-            try
-            {
-                await _transaction.DisposeAsync().ConfigureAwait(false);
-            }
-            catch
-            {
-                // Ignore transaction disposal failures
-            }
-
-            if (_ownsConnection)
+            if (activeTransaction is not null)
             {
                 try
                 {
-                    await _connection.DisposeAsync().ConfigureAwait(false);
+                    await activeTransaction.DisposeAsync().ConfigureAwait(false);
+                }
+                catch
+                {
+                    // Ignore transaction disposal failures
+                }
+            }
+
+            if (_ownsConnection && activeConnection is not null)
+            {
+                try
+                {
+                    await activeConnection.DisposeAsync().ConfigureAwait(false);
                 }
                 catch
                 {
@@ -327,5 +391,24 @@ internal sealed class PhysicalTransaction : ITransaction
         {
             _gate.Release();
         }
+    }
+
+    private void RecordFailureDiagnostics(Exception ex)
+    {
+        double elapsedMs = Stopwatch.GetElapsedTime(_startTimestamp).TotalMilliseconds;
+        TransactionDiagnostics.RecordFailed(_context.IsolationLevel, elapsedMs, ex.GetType().Name);
+        _activity?.SetTag(OutcomeTag, "failed");
+        SetActivityErrorStatus(ex.Message);
+    }
+
+    private void SetActivityErrorStatus(string message) =>
+        _activity?.SetStatus(ActivityStatusCode.Error, _sanitizeTelemetryMetadata ? "[REDACTED]" : message);
+
+    private TransactionCommitException CreateRollbackOnlyCommitException()
+    {
+        string? reason = _context.RollbackOnlyReason;
+        string suffix = string.IsNullOrWhiteSpace(reason) ? string.Empty : $" Reason: {reason}";
+        return new TransactionCommitException(
+            $"Transaction '{TransactionId}' cannot be committed because it was marked rollback-only by an inner scope.{suffix}");
     }
 }

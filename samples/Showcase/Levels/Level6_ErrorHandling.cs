@@ -15,11 +15,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace EricksonLopez.Transaction.Showcase.Levels;
 
-/// <summary>
-/// Level 06: Error Handling, Commit Ambiguity &amp; Error Classifiers.
-/// Demonstrates transaction exception classification, commit ambiguity handling, timeout handling,
-/// and complete multi-dialect error classifier API coverage.
-/// </summary>
 public sealed class Level6_ErrorHandling : ILevel
 {
     public int LevelNumber => 6;
@@ -35,7 +30,7 @@ public sealed class Level6_ErrorHandling : ILevel
         Console.WriteLine("================================================================================");
         Console.ResetColor();
 
-        // ─── 1. Transaction Timeout Demonstration ─────────────────────────────────
+        // 1. Transaction Timeout Demonstration
 
         Console.WriteLine("[1] Demonstrating TransactionTimeoutException (Enforced via linked CTS):");
 
@@ -64,7 +59,7 @@ public sealed class Level6_ErrorHandling : ILevel
             Console.WriteLine($"  -> Configured Timeout: {ex.Timeout.TotalMilliseconds}ms\n");
         }
 
-        // ─── 2. Exception Hierarchy & Commit Ambiguity Demonstration ─────────────
+        // 2. Exception Hierarchy & Commit Ambiguity Demonstration
 
         Console.WriteLine("[2] Demonstrating Transaction Exception Hierarchy & Commit Ambiguity:\n");
 
@@ -200,7 +195,7 @@ public sealed class Level6_ErrorHandling : ILevel
         Console.WriteLine("     ├─ TransactionStateException        (invalid lifecycle transition)");
         Console.WriteLine("     └─ TransactionTimeoutException      (execution exceeded configured timeout)\n");
 
-        // ─── 3. PostgreSQL Error Classifier — Complete API Coverage ──────────────
+        // 3. PostgreSQL Error Classifier — Complete API Coverage
 
         Console.WriteLine("[3] PostgreSQL Error Classifier — Complete API Coverage:\n");
 
@@ -231,7 +226,7 @@ public sealed class Level6_ErrorHandling : ILevel
         Console.WriteLine($"    IsTransient(nonPgEx)            = {pgIsTransient}  (false for non-transient ex)");
         Console.WriteLine($"    IsSerializationFailure(null)    = {pgNullSerialization}  (null-safe: false)\n");
 
-        // ─── 4. SQL Server Error Classifier — Complete API Coverage ──────────────
+        // 4. SQL Server Error Classifier — Complete API Coverage
 
         Console.WriteLine("[4] SQL Server Error Classifier — Complete API Coverage:");
 
@@ -243,7 +238,7 @@ public sealed class Level6_ErrorHandling : ILevel
         Console.WriteLine($"  IsSerializationFailure(nonSqlEx) = {sqlIsSerialization}  (false for non-SqlException)");
         Console.WriteLine($"  IsTransient(nonSqlEx)            = {sqlIsTransient}  (false for non-transient exception)\n");
 
-        // ─── 5. MySQL Error Classifier — Complete API Coverage ───────────────────
+        // 5. MySQL Error Classifier — Complete API Coverage
 
         Console.WriteLine("[5] MySQL Error Classifier — Complete API Coverage:");
 
@@ -255,7 +250,7 @@ public sealed class Level6_ErrorHandling : ILevel
         Console.WriteLine($"  IsLockWaitTimeout(nonMySqlEx) = {myIsLockWait}  (false for non-MySqlException)");
         Console.WriteLine($"  IsTransient(nonMySqlEx)       = {myIsTransient}  (false for non-transient exception)\n");
 
-        // ─── 6. MariaDB Error Classifier — Complete API Coverage ─────────────────
+        // 6. MariaDB Error Classifier — Complete API Coverage
 
         Console.WriteLine("[6] MariaDB Error Classifier — Complete API Coverage:");
 
@@ -267,7 +262,7 @@ public sealed class Level6_ErrorHandling : ILevel
         Console.WriteLine($"  IsLockWaitTimeout(nonMariaDbEx) = {marIsLockWait}  (false for non-MySqlException)");
         Console.WriteLine($"  IsTransient(nonMariaDbEx)       = {marIsTransient}  (false for non-transient exception)\n");
 
-        // ─── 7. Oracle Error Classifier — Complete API Coverage ──────────────────
+        // 7. Oracle Error Classifier — Complete API Coverage
 
         Console.WriteLine("[7] Oracle Error Classifier — Complete API Coverage:");
 
@@ -279,7 +274,7 @@ public sealed class Level6_ErrorHandling : ILevel
         Console.WriteLine($"  IsSerializationFailure(nonOracleEx) = {oraIsSerialization}  (false for non-OracleException)");
         Console.WriteLine($"  IsTransient(nonOracleEx)            = {oraIsTransient}  (false for non-transient exception)\n");
 
-        // ─── 8. SQLite Error Classifier — Complete API Coverage ──────────────────
+        // 8. SQLite Error Classifier — Complete API Coverage
 
         Console.WriteLine("[8] SQLite Error Classifier — Complete API Coverage:");
 
@@ -289,7 +284,7 @@ public sealed class Level6_ErrorHandling : ILevel
         Console.WriteLine($"  IsBusyOrLocked(nonSqliteEx) = {sqliteIsBusy}  (false for non-SqliteException)");
         Console.WriteLine($"  IsTransient(nonSqliteEx)    = {sqliteIsTransient}  (false for non-transient exception)\n");
 
-        // ─── 9. Classifier Decision Matrix ───────────────────────────────────────
+        // 9. Classifier Decision Matrix
 
         Console.WriteLine("[9] Multi-Dialect Transient Error Classifier Decision Matrix:");
         Console.WriteLine("┌──────────────────────────┬──────────────────────┬────────────────────────────┐");

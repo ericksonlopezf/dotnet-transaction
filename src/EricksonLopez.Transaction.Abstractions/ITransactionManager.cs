@@ -45,6 +45,7 @@ public interface ITransactionManager
     ///   <see cref="ITransactionContext"/> is available. Use the parameterless
     ///   <see cref="ExecuteAsync(Func{Task}, TransactionOptions, CancellationToken)"/> overload instead.
     /// </exception>
+    /// <exception cref="Exceptions.TransactionTimeoutException">The operation exceeded the configured <see cref="TransactionOptions.Timeout"/>.</exception>
     Task ExecuteAsync(
         Func<ITransactionContext, Task> operation,
         TransactionOptions? options = null,
@@ -57,6 +58,8 @@ public interface ITransactionManager
     /// <param name="options">The transaction options controlling isolation level, timeout, and nesting behavior, or <see langword="null"/> to use defaults.</param>
     /// <param name="cancellationToken">A token that can be used to cancel the asynchronous operation.</param>
     /// <returns>A task representing the asynchronous operation.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="operation"/> is <see langword="null"/>.</exception>
+    /// <exception cref="Exceptions.TransactionTimeoutException">The operation exceeded the configured <see cref="TransactionOptions.Timeout"/>.</exception>
     Task ExecuteAsync(
         Func<Task> operation,
         TransactionOptions? options = null,
@@ -77,6 +80,7 @@ public interface ITransactionManager
     ///   <see cref="ITransactionContext"/> is available. Use the parameterless
     ///   <see cref="ExecuteAsync{TResult}(Func{Task{TResult}}, TransactionOptions, CancellationToken)"/> overload instead.
     /// </exception>
+    /// <exception cref="Exceptions.TransactionTimeoutException">The operation exceeded the configured <see cref="TransactionOptions.Timeout"/>.</exception>
     Task<TResult> ExecuteAsync<TResult>(
         Func<ITransactionContext, Task<TResult>> operation,
         TransactionOptions? options = null,
@@ -90,6 +94,8 @@ public interface ITransactionManager
     /// <param name="options">The transaction options controlling isolation level, timeout, and nesting behavior, or <see langword="null"/> to use defaults.</param>
     /// <param name="cancellationToken">A token that can be used to cancel the asynchronous operation.</param>
     /// <returns>A task representing the asynchronous operation. The task result contains the value produced by the operation.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="operation"/> is <see langword="null"/>.</exception>
+    /// <exception cref="Exceptions.TransactionTimeoutException">The operation exceeded the configured <see cref="TransactionOptions.Timeout"/>.</exception>
     Task<TResult> ExecuteAsync<TResult>(
         Func<Task<TResult>> operation,
         TransactionOptions? options = null,

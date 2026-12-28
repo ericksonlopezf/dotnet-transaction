@@ -9,7 +9,7 @@ namespace EricksonLopez.Transaction.Exceptions;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <strong>Architectural Invariant:</strong>
+/// Architectural Invariant:
 /// When this exception is thrown, the underlying physical database transaction has already been committed
 /// durably to disk. Application compensation logic must not attempt to rollback the database transaction,
 /// as the database state is irrevocably committed.
@@ -18,19 +18,19 @@ namespace EricksonLopez.Transaction.Exceptions;
 public sealed class TransactionPostCommitException : TransactionException
 {
     /// <summary>
-    /// Initializes a new instance of the <see cref="TransactionPostCommitException"/> class.
+    /// Creates a post-commit hook failure exception describing why post-commit compensation or dispatch failed after durable commit.
     /// </summary>
-    /// <param name="message">The error message.</param>
+    /// <param name="message">Diagnostic description of the post-commit hook failure.</param>
     public TransactionPostCommitException(string message)
         : base(message)
     {
     }
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="TransactionPostCommitException"/> class with an inner exception.
+    /// Creates a post-commit hook failure exception wrapping the underlying hook exception while preserving durable commit semantics.
     /// </summary>
-    /// <param name="message">The error message.</param>
-    /// <param name="innerException">The exception thrown by post-commit hook execution.</param>
+    /// <param name="message">Diagnostic description of the post-commit hook failure.</param>
+    /// <param name="innerException">Original exception thrown by the failing post-commit hook.</param>
     public TransactionPostCommitException(string message, Exception innerException)
         : base(message, innerException)
     {

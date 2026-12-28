@@ -28,7 +28,7 @@ try
     await transactionManager.ExecuteAsync(async context =>
     {
         await InsertOrderAsync(context, order);
-    }, cancellationToken);
+    }, cancellationToken: cancellationToken);
 }
 catch (TransactionCommitException ex) when (ex.IsAmbiguous)
 {
@@ -111,28 +111,24 @@ When concurrent transactions contend for the same rows or table locks, database 
 
 ---
 
-## 5. Roslyn Compile-Time Analyzer Warnings
+## 5. Roslyn Compile-Time Analyzer Errors
 
-The `EricksonLopez.Transaction.Analyzers` package enforces transactional correctness during compilation:
+The `EricksonLopez.Transaction.Analyzers` package enforces transactional safety during compilation:
 
-### Warning `ELT001`: Uncommitted Transaction Handle
+### Error `ELT001`: Direct Manipulation of Context-Managed `DbConnection` or `DbTransaction`
 
 ```csharp
-// ❌ FAILS ELT001: Transaction is begun but never committed or disposed
-public async Task ProcessData()
+// ❌ FAILS ELT001 (Error): Manual lifecycle mutation corrupts TransactionManager's state machine
+await transactionManager.ExecuteAsync(async context =>
 {
-    var tx = await _transactionManager.BeginAsync();
-    await DoWork(tx.Context);
-    // Warning ELT001: Transaction was not committed or disposed asynchronously
-}
+    await context.Connection.CloseAsync(); // Compile-time Error ELT001
+});
 
-// ✅ COMPLIANT: Use await using and explicit CommitAsync
-public async Task ProcessData()
+// ✅ COMPLIANT: Allow TransactionManager to govern connection and transaction disposal
+await transactionManager.ExecuteAsync(async context =>
 {
-    await using var tx = await _transactionManager.BeginAsync();
-    await DoWork(tx.Context);
-    await tx.CommitAsync();
-}
+    await DoWorkAsync(context);
+});
 ```
 
 ---

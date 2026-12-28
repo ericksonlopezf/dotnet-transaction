@@ -6,9 +6,9 @@
 
 | Version | Supported          | Security Fixes |
 | ------- | ------------------ | -------------- |
-| 2.0.x   | :white_check_mark: | Active         |
-| 1.0.x   | :white_check_mark: | Maintenance    |
-| < 1.0.0 | :x:                | None (EOL)     |
+| 3.0.x   | :white_check_mark: | Active (`main` RC) |
+| 2.0.x   | :white_check_mark: | Maintenance (Published NuGet Baseline) |
+| < 2.0.0 | :x:                | None (EOL)     |
 
 ---
 
@@ -30,7 +30,7 @@ If you discover a potential security vulnerability in `EricksonLopez.Transaction
 
 `EricksonLopez.Transaction` adheres to modern supply chain security best practices:
 
-- **Strong Name Signing**: All production assemblies are signed with a strong name key (`EricksonLopez.snk`) to guarantee binary identity integrity. The key is stored as the GitHub Actions secret `SNK_KEY` (Base64-encoded) and restored at build time — the private key material is never committed to the repository. The corresponding public key token is embedded in `Directory.Build.props`.
+- **Strong Name Signing**: All production assemblies are signed with a strong name key (`EricksonLopez.snk`) to guarantee .NET assembly identity and binding compatibility (note: per Microsoft .NET OSS guidance, strong-name keys serve assembly identity rather than tamper-resistance; cryptographic supply-chain authenticity is enforced via NuGet OIDC Trusted Publishing and Sigstore build provenance attestations). The corresponding public key token is embedded in `Directory.Build.props`.
 - **SourceLink & Symbol Packages**: All NuGet packages embed SourceLink metadata (`PublishRepositoryUrl=true`, `EmbedUntrackedSources=true`) and publish corresponding `.snupkg` symbol packages for deterministic, reproducible debugging.
 - **Sigstore Provenance Attestation**: Release workflows generate cryptographic build provenance attestations using Sigstore (`actions/attest-build-provenance`), providing tamper-proof evidence linking published `.nupkg` binaries to the exact commit SHA and GitHub Actions run.
 - **NuGet Trusted Publishing (OIDC)**: Packages are published to `https://api.nuget.org/v3/index.json` using OpenID Connect (OIDC) via `NuGet/login`. This eliminates long-lived static API keys in favor of short-lived, cryptographically signed tokens. The `--skip-duplicate` flag prevents accidental re-publication of existing versions.

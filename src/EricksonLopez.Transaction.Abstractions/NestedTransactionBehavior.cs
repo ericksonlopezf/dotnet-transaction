@@ -8,22 +8,22 @@ namespace EricksonLopez.Transaction;
 public enum NestedTransactionBehavior
 {
     /// <summary>
-    /// Creates a named savepoint when an active transaction exists, rolling back only the nested scope on failure.
+    /// Specifies creating a named savepoint when an active transaction exists, rolling back only the nested scope on failure.
     /// </summary>
     UseSavepoint = 0,
 
     /// <summary>
-    /// Requires an independent physical transaction on a separate database connection, suspending any ambient transaction.
+    /// Specifies requiring an independent physical transaction on a separate database connection, suspending any ambient transaction.
     /// </summary>
     RequireNew = 1,
 
     /// <summary>
-    /// Executes the nested scope non-transactionally without ambient transaction enlistment.
+    /// Specifies executing the nested scope non-transactionally without ambient transaction enlistment.
     /// </summary>
     Suppress = 2,
 
     /// <summary>
-    /// Joins the existing active transaction without creating savepoints, causing any failure to invalidate the entire transaction.
+    /// Specifies joining the existing active transaction without creating savepoints, causing any failure to invalidate the entire transaction.
     /// </summary>
     JoinExisting = 3
 }
