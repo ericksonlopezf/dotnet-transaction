@@ -1,7 +1,7 @@
 # Public API Reference: EricksonLopez.Transaction
 
 > **Copyright © Erickson Lopez. MIT License.**  
-> **Target Framework:** .NET 10.0 LTS (`net10.0`; `EricksonLopez.Transaction.Analyzers` targets `netstandard2.0`) | **C# 14** | **Native AOT:** Compatible (`Abstractions`, `Transaction`, `Result`, `Sqlite`, `SqlServer`, `Testing`); Partial AOT exemptions in reflection-dependent driver/integration packages (`Dapper`, `EntityFrameworkCore`, `Mediator`, `Resilience`, `PostgreSql`, `MySql`, `MariaDb`, `Oracle`)  
+> **Target Framework:** .NET 10.0 LTS (`net10.0`; `EricksonLopez.Transaction.Analyzers` targets `netstandard2.0`) | **C# 14** | **Native AOT:** `10` Full (`Abstractions`, `Transaction`, `PostgreSql`, `MySql`, `MariaDb`, `Sqlite`, `Result`, `Testing`, `Mediator`, `Resilience`), `4` Partial `EX-AOT-PARTIAL` (`Dapper`, `EntityFrameworkCore`, `Oracle`, `SqlServer`), `1` NotApplicable (`Analyzers`)  
 > **Source of Truth:** Derived strictly from `src/` AST and [`docs/showcase/api-inventory.md`](showcase/api-inventory.md). Zero phantom APIs.
 
 ---
