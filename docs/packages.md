@@ -8,7 +8,7 @@
 
 ## 1. Published Packages Catalog
 
-Packages in the ecosystem are published to NuGet with strong typing, compiled with `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>`, `<IsAotCompatible>true</IsAotCompatible>`, and `<EnableTrimAnalyzer>true</EnableTrimAnalyzer>`. Fourteen runtime and testing packages target **.NET 10.0 LTS (`net10.0`)** exclusively with zero legacy polyfills, while `Analyzers` targets **.NET Standard 2.0 (`netstandard2.0`)** for universal Roslyn host compatibility as detailed in the matrix below.
+Packages in the ecosystem are published to NuGet with strong typing, compiled with `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>`. Ten runtime/testing packages are **Full** Native AOT (`<IsAotCompatible>true</IsAotCompatible>` and `<EnableTrimAnalyzer>true</EnableTrimAnalyzer>`), four driver/ORM integration packages (`Dapper`, `SqlServer`, `Oracle`, `EntityFrameworkCore`) set `<IsAotCompatible>true</IsAotCompatible>` with `Partial` Native AOT exemptions (`EX-AOT-PARTIAL`) due to upstream reflection paths, and `Analyzers` targets **.NET Standard 2.0 (`netstandard2.0`)** (`IsAotCompatible=false`) for universal Roslyn host compatibility. Fourteen runtime and testing packages target **.NET 10.0 LTS (`net10.0`)** exclusively with zero legacy polyfills as detailed in the matrix below.
 
 | Package ID | Assembly Name | Description | Direct Dependencies | Target Frameworks |
 |---|---|---|---|---|
@@ -36,37 +36,37 @@ Dependency versions are centrally declared in `Directory.Packages.props` (`Manag
 
 | Package Dependency | Centrally Pinned Version | Purpose / Scope |
 |---|---|---|
-| `Microsoft.SourceLink.GitHub` | `10.0.401` | SourceLink Git metadata embedding. |
+| `Microsoft.SourceLink.GitHub` | `11.0.101` | SourceLink Git metadata embedding (`PrivateAssets="All"`). |
 | `EricksonLopez.Result` | `4.0.0` | Monadic result pattern primitives. |
 | `EricksonLopez.Mediator` | `3.0.0` | CQRS mediator interfaces and pipeline abstractions. |
-| `Microsoft.Extensions.DependencyInjection.Abstractions` | `10.0.16` | Dependency injection container abstractions. |
-| `Microsoft.Extensions.DependencyInjection` | `10.0.16` | Dependency injection container provider *(Tests / Showcase only)*. |
+| `Microsoft.Extensions.DependencyInjection.Abstractions` | `11.0.1` | Dependency injection container abstractions. |
+| `Microsoft.Extensions.DependencyInjection` | `11.0.1` | Dependency injection container provider *(Tests / Showcase only)*. |
 | `System.Security.Cryptography.Pkcs` | `10.0.16` | Transitive security pin mitigating GHSA-2fmv-rv2c-59x7 and GHSA-846f-f764-76mx. |
-| `Microsoft.Extensions.Options` | `10.0.12` | Strongly-typed options configuration binding. |
-| `Microsoft.Extensions.Logging.Abstractions` | `10.0.12` | High-performance structured logging abstractions. |
-| `OpenTelemetry.Api` | `1.19.1` | Distributed tracing ActivitySource and Meter instruments. |
-| `Polly` | `8.8.0` | Fault handling and resilience policies. |
-| `Dapper` | `2.1.89` | High-performance micro-ORM object mapper and command definitions. |
-| `Npgsql` | `10.0.3` | High-performance ADO.NET provider for PostgreSQL. |
+| `Microsoft.Extensions.Options` | `11.0.1` | Strongly-typed options configuration binding. |
+| `Microsoft.Extensions.Logging.Abstractions` | `11.0.1` | High-performance structured logging abstractions. |
+| `OpenTelemetry.Api` | `1.22.0` | Distributed tracing ActivitySource and Meter instruments. |
+| `Polly` | `8.9.1` | Fault handling and resilience policies. |
+| `Dapper` | `2.1.100` | High-performance micro-ORM object mapper and command definitions. |
+| `Npgsql` | `11.0.0` | High-performance ADO.NET provider for PostgreSQL. |
 | `Microsoft.Data.SqlClient` | `7.1.0` | Official ADO.NET provider for Microsoft SQL Server. |
-| `MySqlConnector` | `2.6.2` | High-performance asynchronous ADO.NET provider for MySQL and MariaDB. |
-| `Oracle.ManagedDataAccess.Core` | `23.26.301` | Official managed ADO.NET provider for Oracle Database. |
-| `Microsoft.Data.Sqlite` | `10.0.12` | Lightweight ADO.NET provider for SQLite. |
+| `MySqlConnector` | `3.1.0` | High-performance asynchronous ADO.NET provider for MySQL and MariaDB. |
+| `Oracle.ManagedDataAccess.Core` | `23.26.401` | Official managed ADO.NET provider for Oracle Database. |
+| `Microsoft.Data.Sqlite` | `11.0.1` | Lightweight ADO.NET provider for SQLite. |
 | `Microsoft.EntityFrameworkCore.Relational` | `10.0.12` | Relational database support for Entity Framework Core. |
 | `Microsoft.EntityFrameworkCore.Sqlite` | `10.0.12` | SQLite provider for Entity Framework Core *(Tests / Showcase only)*. |
-| `Microsoft.NET.Test.Sdk` | `18.10.1` | Test platform runner integration. |
+| `Microsoft.NET.Test.Sdk` | `18.13.0` | Test platform runner integration. |
 | `xunit` | `2.9.3` | Developer testing framework. |
-| `xunit.runner.visualstudio` | `4.0.0` | Test runner adapter for IDEs and CI. |
+| `xunit.runner.visualstudio` | `4.0.2` | Test runner adapter for IDEs and CI. |
 | `AwesomeAssertions` | `9.6.0` | Fluent assertions for unit test suites. |
 | `NSubstitute` | `6.2.0` | Mocking and test double library. |
-| `coverlet.collector` | `10.0.1` | Cross-platform code coverage collector. |
+| `coverlet.collector` | `10.1.1` | Cross-platform code coverage collector. |
 | `BenchmarkDotNet` | `0.15.8` | Micro-benchmarking harness for hot-path measurements. |
 | `Microsoft.CodeAnalysis.Analyzers` | `5.9.0` | Roslyn analyzer rules for analyzers. |
 | `Microsoft.CodeAnalysis.CSharp` | `5.9.0` | Roslyn C# syntax and semantic analysis. |
 | `Microsoft.CodeAnalysis.CSharp.Workspaces` | `5.9.0` | Roslyn workspace model for analyzer tests. |
 | `Microsoft.CodeAnalysis.CSharp.Analyzer.Testing` | `1.1.4` | Roslyn CSharpAnalyzerVerifier test harness. |
-| `Testcontainers.PostgreSql` | `4.15.0` | Ephemeral PostgreSQL container for integration testing. |
-| `Testcontainers.MsSql` | `4.15.0` | Ephemeral SQL Server container for integration testing. |
+| `Testcontainers.PostgreSql` | `4.17.0` | Ephemeral PostgreSQL container for integration testing. |
+| `Testcontainers.MsSql` | `4.17.0` | Ephemeral SQL Server container for integration testing. |
 
 ---
 

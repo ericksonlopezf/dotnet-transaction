@@ -11,7 +11,7 @@
 | **Underlying Primitive** | Distributed Transaction Coordinator (MSDTC) & OLE Transactions | Standard ADO.NET `DbConnection` & `DbTransaction` |
 | **Nested Execution** | Escalates to distributed 2PC or requires suppression | Deterministic database savepoints (`SAVEPOINT`) |
 | **Async Context Switching** | High allocation, thread-switching hazards | Zero-allocation `AsyncLocal<ITransactionContext?>` |
-| **Native AOT & Trimming** | Unconstrained reflection, dynamic COM interop | 100% Native AOT compliant, zero reflection on hot path |
+| **Native AOT & Trimming** | Unconstrained reflection, dynamic COM interop | Full AOT in core/6 packages (`EX-AOT-PARTIAL` on 4 driver/ORM packages) |
 | **Functional Result Monad**| Ignorant: commits on `Result.Failure` | Native `ExecuteResultAsync`: rolls back on failure |
 | **Commit Ambiguity** | Generic `TransactionException` | Explicit `TransactionCommitException.IsAmbiguous` flag |
 
@@ -96,13 +96,10 @@ Standard `try/catch` coordinators only roll back when an exception is thrown. Be
 
 ### Q7: Is `EricksonLopez.Transaction` 100% Native AOT compatible?
 
-**Yes.** All packages in this repository are verified with:
-- Zero unconstrained reflection.
-- Zero dynamic code emission (`Reflection.Emit`).
-- Roslyn compile-time `[LoggerMessage]` source generation.
-- Dedicated `EricksonLopez.Transaction.AotSmokeTest` test suite compiled with `<PublishAot>true</PublishAot>`.
-
-*Note: If you use third-party libraries (like older versions of Dapper or EF Core), ensure you configure their respective AOT source generators (e.g., `Dapper.AOT`).*
+**Core and most runtime packages are Full Native AOT; 4 upstream-driver/ORM packages are `Partial` (`EX-AOT-PARTIAL`).** Across the 15 packages:
+- **10 Full Native AOT packages (`net10.0`)**: `Abstractions`, `Transaction`, `PostgreSql`, `MySql`, `MariaDb`, `Sqlite`, `Result`, `Testing`, `Mediator`, and `Resilience` run with zero unconstrained reflection, Roslyn compile-time `[LoggerMessage]` logging, and the closed-world `EricksonLopez.Transaction.AotSmokeTest` (`<PublishAot>true</PublishAot>`, `49/49` assertions passing).
+- **4 `Partial` (`EX-AOT-PARTIAL`) packages (`net10.0`)**: `EricksonLopez.Transaction.Dapper`, `EricksonLopez.Transaction.EntityFrameworkCore`, `EricksonLopez.Transaction.Oracle`, and `EricksonLopez.Transaction.SqlServer` set `<IsAotCompatible>true</IsAotCompatible>` and `<EnableTrimAnalyzer>true</EnableTrimAnalyzer>`, while wrapping upstream libraries/drivers (`Dapper`, `Microsoft.EntityFrameworkCore.Relational`, `Oracle.ManagedDataAccess.Core`, `Microsoft.Data.SqlClient`) that retain reflection/dynamic paths depending on consumer usage (pair `Dapper` with `Dapper.AOT`, or use EF Core compiled models).
+- **1 Build-Time Analyzer (`netstandard2.0`)**: `EricksonLopez.Transaction.Analyzers` is a Roslyn compile-time analyzer (`IsAotCompatible=false`, `EnableTrimAnalyzer=false`, `NotApplicable` at runtime).
 
 ---
 

@@ -5,7 +5,7 @@ High-performance, explicit, composable, and Native AOT-ready relational database
 [![CI](https://img.shields.io/github/actions/workflow/status/ericksonlopezf/dotnet-transaction/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/ericksonlopezf/dotnet-transaction/actions)
 [![Coverage](https://img.shields.io/codecov/c/github/ericksonlopezf/dotnet-transaction?style=for-the-badge&logo=codecov&logoColor=white)](https://codecov.io/gh/ericksonlopezf/dotnet-transaction)
 [![Quality Gate](https://img.shields.io/sonar/quality_gate/ericksonlopezf_dotnet-transaction?server=https%3A%2F%2Fsonarcloud.io&style=for-the-badge&logo=sonarcloud&logoColor=white)](https://sonarcloud.io/summary/new_code?id=ericksonlopezf_dotnet-transaction)
-[![Mutation Score](https://img.shields.io/badge/Mutation_Score-%E2%89%A5100%25-brightgreen?style=for-the-badge&logo=stryker&logoColor=white)](https://github.com/ericksonlopezf/dotnet-transaction/blob/main/docs/ci-cd-quality.md)
+[![Mutation Score](https://img.shields.io/badge/Mutation_Score-%E2%89%A595%25-brightgreen?style=for-the-badge&logo=stryker&logoColor=white)](https://github.com/ericksonlopezf/dotnet-transaction/blob/main/docs/ci-cd-quality.md)
 [![NuGet](https://img.shields.io/nuget/v/EricksonLopez.Transaction?style=for-the-badge&logo=nuget&logoColor=white&color=512BD4)](https://www.nuget.org/packages/EricksonLopez.Transaction)
 [![NuGet Downloads](https://img.shields.io/nuget/dt/EricksonLopez.Transaction?style=for-the-badge&logo=nuget&logoColor=white&color=004880)](https://www.nuget.org/packages/EricksonLopez.Transaction)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](https://github.com/ericksonlopezf/dotnet-transaction/blob/main/LICENSE)
@@ -66,7 +66,7 @@ Managing relational database transactions across enterprise Clean Architecture a
 ### Traditional ADO.NET & TransactionScope Pain Points
 
 1. **Scattered Connection Lifecycles & Leaks**: When individual repositories manage their own `DbConnection` instances, multi-repository workflows cause connection pool exhaustion and split-brain transactions across uncoordinated connections.
-2. **Leaky Transaction Ownership**: Repositories initiating transactions directly violate the Single Responsibility Principle, preventing Application Services or MediatR Command Handlers from orchestrating atomic business boundaries spanning multiple domain aggregates and outbox tables.
+2. **Leaky Transaction Ownership**: Repositories initiating transactions directly violate the Single Responsibility Principle, preventing Application Services or Mediator Command Handlers from orchestrating atomic business boundaries spanning multiple domain aggregates and outbox tables.
 3. **The Silent Failure Trap of Functional `Result<T>`**: In Railway-Oriented Programming, returning `Result.Failure` or domain errors does not throw an exception. Standard `try/catch` transactional blocks mistakenly proceed to commit corrupted partial database modifications.
 4. **Nested Boundary Impedance Mismatch**: Calling `connection.BeginTransactionAsync()` when a transaction is already active throws an `InvalidOperationException` in ADO.NET. Legacy `System.Transactions.TransactionScope` attempts automatic escalation to distributed Two-Phase Commit (2PC / MSDTC), which is brittle, slow, and incompatible with modern containerized and Native AOT environments.
 5. **Commit Ambiguity on Network Partitions**: If a network socket disconnects during the physical `COMMIT` statement, client drivers throw generic exceptions. The application cannot determine whether the database persisted the changes before the disconnect or aborted them, leading to destructive naive retries.
@@ -275,6 +275,9 @@ builder.Services.AddTransactionPipelineBehavior();
 Inject `ITransactionManager` into your Application Service / Command Handler:
 
 ```csharp
+using System;
+using System.Threading;
+using System.Threading.Tasks;
 using EricksonLopez.Transaction;
 using EricksonLopez.Transaction.Dapper;
 
@@ -302,6 +305,10 @@ public sealed class TransferFundsService(ITransactionManager transactionManager)
 When repositories access ambient state without receiving explicit context parameters:
 
 ```csharp
+using System.Threading;
+using System.Threading.Tasks;
+using EricksonLopez.Transaction;
+
 public sealed class OrderCommandHandler(
     ITransactionManager transactionManager,
     IOrderRepository orderRepository,
@@ -324,6 +331,11 @@ public sealed class OrderCommandHandler(
 Propagate database-enforced read-only mode (e.g., `SET TRANSACTION READ ONLY` on PostgreSQL):
 
 ```csharp
+using System.Threading;
+using System.Threading.Tasks;
+using EricksonLopez.Transaction;
+using EricksonLopez.Transaction.Dapper;
+
 public sealed class FinancialReportQueryService(ITransactionManager transactionManager)
 {
     public async Task<FinancialSummary> GetSummaryAsync(int year, CancellationToken ct)
@@ -343,7 +355,10 @@ public sealed class FinancialReportQueryService(ITransactionManager transactionM
 Automatically roll back database operations upon functional domain validation failure without throwing exceptions:
 
 ```csharp
+using System.Threading;
+using System.Threading.Tasks;
 using EricksonLopez.Result;
+using EricksonLopez.Transaction;
 using EricksonLopez.Transaction.Result;
 
 public sealed class PlaceOrderService(ITransactionManager transactionManager)
@@ -865,9 +880,7 @@ Repository Governance:     0 Violations verified via scripts/verify-compliance.p
 
 ## ⚡ Performance Benchmarks
 
-Micro-benchmarking executed with **BenchmarkDotNet v0.15.8** comparing `EricksonLopez.Transaction` against raw ADO.NET `DbTransaction` execution (committed baseline in `benchmarks/results/baseline.json`):
-
-> **Environment:** .NET 10.0.14 (SDK 10.0.403), X64 RyuJIT x86-64-v3, Windows 11, 12th Gen Intel Core i7-12700K 3.60GHz, SQLite In-Memory, `[ShortRunJob]`
+Micro-benchmarking targets **BenchmarkDotNet v0.15.8** (`ShortRunJob`) comparing `EricksonLopez.Transaction` against raw ADO.NET `DbTransaction` execution. The committed regression budget file (`benchmarks/results/baseline.json`, generated `2026-12-13T16:10:06Z` for `.NET 10.0` Release) stores the baseline thresholds below without an embedded hardware `Environment` block, while the committed raw Linux `.NET 10.0.12` report (`benchmarks/results/EricksonLopez.Transaction.Benchmarks.TransactionBenchmarks-report-github.md`) records `NA` (`Benchmarks with issues`) for the framework wrapper benchmarks:
 
 ### Micro-Benchmark Results
 

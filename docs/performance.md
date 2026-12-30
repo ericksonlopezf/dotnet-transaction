@@ -18,7 +18,7 @@
 
 ## 2. BenchmarkDotNet Empirical Results
 
-Benchmarks were executed on **.NET 10.0.14** (SDK `10.0.403`, X64 RyuJIT `x86-64-v3`) using `Microsoft.Data.Sqlite` in-memory engine and **BenchmarkDotNet v0.15.8** (`ShortRun`, 12th Gen Intel Core i7-12700K 3.60GHz, 12 physical / 20 logical cores; committed baseline in `benchmarks/results/baseline.json`):
+Regression thresholds below come from the committed CI baseline `benchmarks/results/baseline.json` (generated `2026-12-13T16:10:06Z` using `Microsoft.Data.Sqlite` in-memory engine and **BenchmarkDotNet v0.15.8**, `.NET 10.0` Release; `baseline.json` records `MeanNs` and `AllocatedBytes` without an embedded CPU/OS `Environment` object). Note that the committed raw Linux `.NET 10.0.12` report (`benchmarks/results/EricksonLopez.Transaction.Benchmarks.TransactionBenchmarks-report-github.md`) reports `NA` (`Benchmarks with issues`) for `FrameworkTransactionBenchmark` and `FrameworkNestedSavepointBenchmark`.
 
 ### A. Coordinator Overhead vs. Raw ADO.NET (`TransactionBenchmarks`)
 

@@ -60,13 +60,16 @@ Build and packaging rules are centrally declared in `Directory.Build.props`:
     <NuGetAuditLevel>low</NuGetAuditLevel>
     <GenerateDocumentationFile Condition="!$(MSBuildProjectDirectory.Contains('tests')) and !$(MSBuildProjectDirectory.Contains('benchmarks')) and !$(MSBuildProjectDirectory.Contains('samples'))">true</GenerateDocumentationFile>
 
-    <!-- Native AOT & Trimming Mandate -->
-    <IsAotCompatible Condition="'$(IsAotCompatible)' == ''">true</IsAotCompatible>
-    <EnableTrimAnalyzer Condition="'$(EnableTrimAnalyzer)' == ''">true</EnableTrimAnalyzer>
+    <!-- Native AOT & Trimming Mandate (excluded for Analyzer/test/sample/benchmark dirs) -->
+    <IsAotCompatible Condition="'$(IsAotCompatible)' == '' and !$(MSBuildProjectDirectory.Contains('tests')) and !$(MSBuildProjectDirectory.Contains('benchmarks')) and !$(MSBuildProjectDirectory.Contains('samples')) and !$(MSBuildProjectDirectory.Contains('Analyzer'))">true</IsAotCompatible>
+    <EnableTrimAnalyzer Condition="'$(EnableTrimAnalyzer)' == '' and '$(IsAotCompatible)' != 'false' and !$(MSBuildProjectDirectory.Contains('tests')) and !$(MSBuildProjectDirectory.Contains('benchmarks')) and !$(MSBuildProjectDirectory.Contains('samples')) and !$(MSBuildProjectDirectory.Contains('Analyzer'))">true</EnableTrimAnalyzer>
+    <DisableRuntimeMarshalling>true</DisableRuntimeMarshalling>
 
-    <!-- Strong Naming -->
-    <SignAssembly Condition="Exists('$(MSBuildThisFileDirectory)EricksonLopez.snk')">true</SignAssembly>
-    <AssemblyOriginatorKeyFile Condition="Exists('$(MSBuildThisFileDirectory)EricksonLopez.snk')">$(MSBuildThisFileDirectory)EricksonLopez.snk</AssemblyOriginatorKeyFile>
+    <!-- Strong Naming (PublicSign=true locally by default; publish.yml sets PublicSign=false with SNK_KEY) -->
+    <SignAssembly Condition="'$(STRYKER_MUTATION_RUN)' == 'true'">false</SignAssembly>
+    <SignAssembly Condition="'$(STRYKER_MUTATION_RUN)' != 'true' and Exists('$(MSBuildThisFileDirectory)EricksonLopez.snk')">true</SignAssembly>
+    <PublicSign Condition="'$(SignAssembly)' == 'true' and '$(PublicSign)' == ''">true</PublicSign>
+    <AssemblyOriginatorKeyFile Condition="'$(SignAssembly)' == 'true' and Exists('$(MSBuildThisFileDirectory)EricksonLopez.snk')">$(MSBuildThisFileDirectory)EricksonLopez.snk</AssemblyOriginatorKeyFile>
 
     <!-- SourceLink and Symbol Packaging -->
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
@@ -103,12 +106,12 @@ The repository defines 10 specialized GitHub Actions workflows:
 
 | Secret Name | Referenced In | Purpose |
 |---|---|---|
-| `SNK_KEY` | `ci.yml`, `dotnet-build-test.yml`, `aot-smoke-test.yml`, `benchmark-regression-gate.yml`, `benchmarks.yml`, `mutation-testing.yml`, `publish.yml`, `weekly-benchmarks.yml` | Base64-encoded strong naming private key restored as `EricksonLopez.snk`. |
+| `SNK_KEY` | `ci.yml`, `dotnet-build-test.yml`, `aot-smoke-test.yml`, `benchmark-regression-gate.yml`, `benchmarks.yml`, `publish.yml`, `weekly-benchmarks.yml` *(7 workflows; omitted in `mutation-testing.yml`, `release-please.yml`, `repo-compliance.yml`)* | Base64-encoded strong naming private key decoded to `EricksonLopez.snk` with `PublicSign=false` (`publish.yml` shreds `EricksonLopez.snk` post-pack; `Directory.Build.props` defaults `PublicSign=true` for local public-key signing via `EricksonLopez.public.snk`) |
 | `CODECOV_TOKEN` | `ci.yml`, `dotnet-build-test.yml`, `publish.yml` | Authentication token for uploading Cobertura coverage reports to Codecov. |
 | `SONAR_TOKEN` | `ci.yml`, `dotnet-build-test.yml` | SonarCloud token for static code analysis and quality gate reporting. |
 | `GITHUB_TOKEN` | `dotnet-build-test.yml`, `mutation-testing.yml`, `release-please.yml` | GitHub authentication token for status check reporting, PR releases, and workflow automation. |
 
-> **Supply Chain Note**: NuGet package publishing does NOT use static API key secrets. Publishing is authenticated via **NuGet Trusted Publishing (OIDC)** using `NuGet/login@v1.2.0` with GitHub Actions identity tokens, combined with **Sigstore Provenance Attestation** (`actions/attest-build-provenance@v2.4.0`).
+> **Supply Chain Note**: NuGet package publishing does NOT use static API key secrets. Publishing is authenticated via **NuGet Trusted Publishing (OIDC)** using `NuGet/login@8d196754b4036150537f80ac539e15c2f1028841` (`v1.2.0`) with GitHub Actions identity tokens, combined with **Sigstore Provenance Attestation** (`actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8`, `v4.2.2`).
 
 ---
 
